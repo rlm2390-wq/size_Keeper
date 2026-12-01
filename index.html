@@ -834,9 +834,9 @@ body.theme-ice{--bg:#0e1418;--bg2:#141c24;--bg3:#1c2830;--bg4:#28363e;--off:#e8f
         </div>
 
         <button class="btn-pri" style="width:100%;max-width:320px;margin:0;" onclick="editingPersonId=null;nav('add')">
-          Custom →
+          Add someone else →
         </button>
-        <div style="font-size:12px;font-family:var(--fm);color:var(--muted);margin-top:16px;cursor:pointer;" onclick="nav('home')">
+        <div style="font-size:12px;font-family:var(--fm);color:var(--muted);margin-top:16px;cursor:pointer;" onclick="onboardDone=true;saveData();nav('home')">
           Skip for now
         </div>
       </div>
@@ -964,7 +964,7 @@ body.theme-ice{--bg:#0e1418;--bg2:#141c24;--bg3:#1c2830;--bg4:#28363e;--off:#e8f
 
         <!-- Sizes -->
         <div class="sec">
-          <div class="sec-title">Clothing Sizes</div>
+          <div class="sec-title" id="pf-sizes-title">Clothing Sizes</div>
           <div class="sz-grid" id="pf-sizes"></div>
         </div>
         <div class="divider"></div>
@@ -2156,7 +2156,7 @@ function obNext() {
       const d = document.getElementById('ob-d' + i);
       d.classList.toggle('on', i === obStep);
     });
-    if (obStep === 2) document.getElementById('ob-next').textContent = 'Start';
+    if (obStep === OB_TOTAL - 1) document.getElementById('ob-next').textContent = 'Start';
   } else {
     finishOnboard();
   }
@@ -2322,7 +2322,7 @@ function setupAddForm() {
   const bdayRow = document.getElementById('bday-row');
   if (ageRow) ageRow.style.display = isSelfSetup ? 'block' : 'none';
   if (bdayRow) bdayRow.style.display = isSelfSetup ? 'none' : 'block';
-  document.getElementById('add-title').textContent = p ? 'Edit Person' : 'New Person';
+  if (!isSelfSetup) document.getElementById('add-title').textContent = p ? 'Edit Person' : 'New Person';
   document.getElementById('add-name').value = p?.name || '';
   document.getElementById('add-shirt').value = p?.shirt || '';
   document.getElementById('add-pants').value = p?.pants || '';
@@ -2415,8 +2415,16 @@ function selectPetType(type) {
 }
 
 function savePerson() {
-  const name = document.getElementById('add-name').value.trim();
+  const name = skCleanText(document.getElementById('add-name').value.trim());
   if (!name) { showToast('Enter a name'); return; }
+  const _ageEl = document.getElementById('add-age'), _ageRow = document.getElementById('age-row');
+  const _ageUsed = !!(_ageEl && _ageEl.value && _ageRow && _ageRow.style.display !== 'none' && selectedRel !== 'Pet');
+  if (_ageUsed) {
+    const _a = parseInt(_ageEl.value, 10);
+    if (!(_a > 0 && _a < 120)) { showToast('Enter an age between 1 and 119'); return; }
+  }
+  const _bdEl = document.getElementById('add-bday');
+  if (!_ageUsed && _bdEl && _bdEl.value && _bdEl.value > dateStr(new Date())) { showToast("Birthday can't be in the future"); return; }
   const id = editingPersonId || ('p' + Date.now());
   const existing = people.find(x => x.id === id);
   const avClass = existing?.avClass || AV_CLASSES[people.length % AV_CLASSES.length];
@@ -2464,6 +2472,7 @@ function savePerson() {
       }
       return bdayEl ? bdayEl.value : '';
     })(),
+    bdayApprox: !isPet && (_ageUsed || (!!existing?.bdayApprox && existing?.birthday === (document.getElementById('add-bday')?.value || ''))),
     fitNotes,
     photos: existing?.photos || [],
     customPresets: existing?.customPresets || [],
@@ -2536,7 +2545,7 @@ function renderProfile() {
   const humanSections = document.querySelectorAll('.human-only-sec');
   humanSections.forEach(el => { el.style.display = p.isPet ? 'none' : ''; });
   // Rename sizes section for pets
-  const sizeTitle = document.querySelector('#screen-profile .sec-title');
+  const sizeTitle = document.getElementById('pf-sizes-title');
   if (sizeTitle) sizeTitle.textContent = p.isPet ? 'Pet Sizes' : 'Clothing Sizes';
   // Hide Shop Mode and Buy Size? buttons for pets
   const shopBtn = document.getElementById('pf-btn-shop');
@@ -3466,8 +3475,9 @@ function selectGroupEmoji(el, emoji) {
 }
 
 function saveGroup() {
-  const name = document.getElementById('group-name').value.trim();
+  const name = skCleanText(document.getElementById('group-name').value.trim());
   if (!name) { showToast('Enter a group name'); return; }
+  const _wasEditing = !!editingGroupId;
   if (editingGroupId) {
     const g = groups.find(x => x.id === editingGroupId);
     if (g) { g.name = name; g.emoji = selectedGroupEmoji; }
@@ -3478,7 +3488,7 @@ function saveGroup() {
   saveData();
   closeModal('modal-add-group');
   renderGroups();
-  showToast(editingGroupId ? 'Group updated' : 'Group created');
+  showToast(_wasEditing ? 'Group updated' : 'Group created');
 }
 
 let editingGroupId = null;
@@ -3813,7 +3823,7 @@ function renderGiftDetail() {
 
   // ── Birthday countdown ──
   let bdayHTML = '';
-  if (p.birthday) {
+  if (p.birthday && !p.bdayApprox) {
     const nb = nextBirthday(p.birthday);
     const days = nb.days;
     const age = nb.turning - 1;   // shown below as "Turning ${age+1}"
@@ -4320,7 +4330,7 @@ function renderAlerts() {
   people.filter(p => !p.vault).forEach(p => {
 
     // ── Birthday alerts ──
-    if (s.bday && p.birthday) {
+    if (s.bday && p.birthday && !p.bdayApprox) {
       const days = nextBirthday(p.birthday).days;
       if (days <= s.bdayDays) {
         alerts.push({
@@ -4522,7 +4532,7 @@ function renderDashboard() {
 
   // Upcoming birthdays
   const upcomingWrap = document.getElementById('dash-upcoming');
-  const upcoming = visible.filter(p => p.birthday).map(p => {
+  const upcoming = visible.filter(p => p.birthday && !p.bdayApprox).map(p => {
     return {p, days: nextBirthday(p.birthday).days};
   }).filter(x => x.days <= 30).sort((a,b) => a.days-b.days);
 
@@ -4913,34 +4923,38 @@ function runSizeSearch(q) {
     results.innerHTML = '<div style="font-size:13px;font-family:var(--fm);color:var(--muted);padding:12px 0;">Enter a size, brand, or relationship above.</div>';
     return;
   }
+  const _norm = v => String(v == null ? '' : v).toLowerCase().replace(/[×]/g, 'x').trim();
+  const _t = _norm(term);
+  const _tokens = v => _norm(v).split(/[\s(),/]+/).filter(Boolean);
+  const sizeHit = v => !!v && (_norm(v) === _t || _tokens(v).includes(_t) || (_t.length >= 3 && _norm(v).includes(_t)));
+  const wordHit = v => !!v && _t.length >= 2 && _tokens(v).some(w => w.startsWith(_t));
+  window._skSizeHit = sizeHit;
   const matches = people.filter(p => {
     if (p.vault) return false;
-    const sizeStr = [p.shirt,p.pants,p.shoes,p.hoodie,p.hat,p.ring,
-      p.petSizes?.collar,p.petSizes?.sweater,p.petSizes?.breed].filter(Boolean).join(' ').toLowerCase();
-    const brandStr = (p.favBrands||[]).join(' ').toLowerCase();
-    const relStr   = (p.rel||'').toLowerCase();
-    return sizeStr.includes(term) || brandStr.includes(term) || relStr.includes(term) || p.name.toLowerCase().includes(term);
+    const sizes = [p.shirt,p.pants,p.shoes,p.hoodie,p.hat,p.ring,
+      p.petSizes?.collar,p.petSizes?.harness,p.petSizes?.sweater];
+    return sizes.some(sizeHit) || wordHit(p.petSizes?.breed) || (p.favBrands||[]).some(wordHit) || wordHit(p.rel) || wordHit(p.name);
   });
 
   if (!matches.length) {
     results.innerHTML = `<div style="text-align:center;padding:32px 16px;">
       <div style="font-size:32px;margin-bottom:8px;">🔍</div>
-      <div style="font-size:14px;font-weight:700;color:var(--off);margin-bottom:4px;">No matches for "${q}"</div>
+      <div style="font-size:14px;font-weight:700;color:var(--off);margin-bottom:4px;">No matches for "${escHTML(q)}"</div>
       <div style="font-size:12px;font-family:var(--fm);color:var(--muted);">Try a different size, brand, or name.</div>
     </div>`;
     return;
   }
 
   results.innerHTML = `
-    <div style="font-size:11px;font-family:var(--fm);color:var(--muted);margin-bottom:8px;text-transform:uppercase;letter-spacing:0.8px;">${matches.length} match${matches.length!==1?'es':''} for "${q}"</div>
+    <div style="font-size:11px;font-family:var(--fm);color:var(--muted);margin-bottom:8px;text-transform:uppercase;letter-spacing:0.8px;">${matches.length} match${matches.length!==1?'es':''} for "${escHTML(q)}"</div>
     ${matches.map(p => {
       const hits = [
-        p.shirt && p.shirt.toLowerCase().includes(term) && `Shirt ${p.shirt}`,
-        p.pants && p.pants.toLowerCase().includes(term) && `Pants ${p.pants}`,
-        p.shoes && p.shoes.toString().toLowerCase().includes(term) && `Shoe ${p.shoes}`,
-        p.hoodie && p.hoodie.toLowerCase().includes(term) && `Hoodie ${p.hoodie}`,
-        p.hat && p.hat.toLowerCase().includes(term) && `Hat ${p.hat}`,
-        (p.favBrands||[]).some(b=>b.toLowerCase().includes(term)) && `Fav brand`,
+        sizeHit(p.shirt) && `Shirt ${p.shirt}`,
+        sizeHit(p.pants) && `Pants ${p.pants}`,
+        sizeHit(p.shoes) && `Shoe ${p.shoes}`,
+        sizeHit(p.hoodie) && `Hoodie ${p.hoodie}`,
+        sizeHit(p.hat) && `Hat ${p.hat}`,
+        (p.favBrands||[]).some(wordHit) && `Fav brand`,
       ].filter(Boolean);
       return `<div class="card" onclick="currentPersonId='${p.id}';nav('profile')">
         <div class="av ${p.avClass}">${p.av}</div>
@@ -4974,7 +4988,7 @@ function updateBellBadge() {
   let count = 0;
   const today = new Date();
   people.filter(p => !p.vault).forEach(p => {
-    if (s.bday && p.birthday) {
+    if (s.bday && p.birthday && !p.bdayApprox) {
       if (nextBirthday(p.birthday).days <= s.bdayDays) count++;
     }
     if (s.stale && !p.isPet && !p.shirt && !p.pants && !p.shoes) count++;
@@ -5114,7 +5128,7 @@ function importData() {
     reader.onload = ev => {
       try {
         const data = JSON.parse(ev.target.result);
-        if (!data.people) { showToast('Invalid backup file'); return; }
+        if (!data || !Array.isArray(data.people)) { showToast('Invalid backup file'); return; }
         showConfirm('Import backup?', `${data.people.length} people + ${(data.groups||[]).length} groups will merge in.`, 'Import', 'var(--steel)', () => _doImport(data));
       } catch(err) {
         showToast('Could not read file');
@@ -5126,9 +5140,13 @@ function importData() {
 }
 
 async function _doImport(data) {
+  if (!data || !Array.isArray(data.people)) { showToast('Invalid backup file'); return; }
   const existingIds = new Set(people.map(p => p.id));
+  let _added = 0;
   for (const p of data.people) {
+    if (!p || typeof p !== 'object' || !p.id || typeof p.name !== 'string') continue;
     if (existingIds.has(p.id)) continue;
+    _added++;
     // Restore photos to IDB if present in backup
     if (p.photoData && p.photos) {
       for (let i = 0; i < p.photos.length; i++) {
@@ -5139,13 +5157,13 @@ async function _doImport(data) {
     people.push(rest);
   }
   const existingGroupIds = new Set(groups.map(g => g.id));
-  (data.groups||[]).forEach(g => { if (!existingGroupIds.has(g.id)) groups.push(g); });
+  (Array.isArray(data.groups) ? data.groups : []).forEach(g => { if (g && g.id && !existingGroupIds.has(g.id)) groups.push(g); });
   if (data.reminderSettings) {
     Object.assign(reminderSettings, data.reminderSettings);
   }
   saveData();
   renderHome();
-  showToast(`Imported ${data.people.length} profiles!`);
+  showToast(_added ? `Imported ${_added} new profile${_added===1?'':'s'}` : 'Nothing new — everyone in that backup is already here');
 }
 
 // ══════════════════════════════════════════════════
@@ -5490,8 +5508,20 @@ const SK_KEY = 'sizekeeper_v1';
 // While the app is starting up, saves are ignored. Otherwise the default theme applied at boot
 // would overwrite the saved data with an empty state before it could be read.
 let _booting = true;
+// Strip characters that could turn saved text into code when shown on screen.
+function skCleanText(v) {
+  return typeof v === 'string' ? v.replace(/[<>]/g, '').replace(/"/g, '\u201D') : v;
+}
+function skCleanDeep(o, depth) {
+  depth = depth || 0;
+  if (depth > 6 || o == null) return o;
+  if (Array.isArray(o)) { for (let i = 0; i < o.length; i++) o[i] = typeof o[i] === 'string' ? skCleanText(o[i]) : skCleanDeep(o[i], depth + 1); return o; }
+  if (typeof o === 'object') { for (const k of Object.keys(o)) { if (k === 'id' || k === 'avClass' || k === 'photos') continue; o[k] = typeof o[k] === 'string' ? skCleanText(o[k]) : skCleanDeep(o[k], depth + 1); } }
+  return o;
+}
 function saveData() {
   if (_booting) return;
+  try { skCleanDeep(people); skCleanDeep(groups); } catch (e) {}
   // p.photos is now just an array of IDs — actual images are in IndexedDB
   // So this is always small and safe
   try {
@@ -5513,8 +5543,8 @@ function loadData() {
     const raw = localStorage.getItem(SK_KEY);
     if (!raw) return false;
     const d = JSON.parse(raw);
-    if (d.people)           people = d.people;
-    if (d.groups)           groups = d.groups;
+    if (Array.isArray(d.people)) people = skCleanDeep(d.people);
+    if (Array.isArray(d.groups)) groups = skCleanDeep(d.groups);
     if (d.theme)            applyTheme(d.theme);
     if (d.reminderSettings) Object.assign(reminderSettings, d.reminderSettings);
     if (d.onboardDone !== undefined) onboardDone = d.onboardDone;
@@ -6407,8 +6437,8 @@ initProState(); // check for saved Pro key
 const _hasData = loadData(); // may call applyTheme internally if saved theme exists
 _booting = false; // from here on, changes are saved normally
 
-if (_hasData && people.length > 0) {
-  // Returning user with data — skip straight to home
+if (_hasData && (people.length > 0 || onboardDone)) {
+  // Returning user (or one who already finished/skipped the intro) — straight to home
   const ob = document.getElementById('screen-onboard');
   const hm = document.getElementById('screen-home');
   if (ob) ob.classList.remove('active');
