@@ -314,6 +314,25 @@ async () => {
   const t0 = performance.now(); for (let i = 0; i < 3; i++) renderHome(); const ms = Math.round((performance.now() - t0) / 3);
   ok('speed.home_render_under_100ms', ms < 100, ms + ' ms for ' + people.length + ' people');
 
+  // ---------- Early-access signup really sends ----------
+  if (typeof submitEarlyAccess === 'function') {
+    const _f = window.fetch; let sent = null;
+    window.fetch = async (u, o) => { sent = { u: String(u), o }; return { ok: true, status: 200 }; };
+    try {
+      localStorage.removeItem('SK_EARLY_ACCESS');
+      openModal('modal-early-access'); await sleep(200);
+      setv('early-access-email', 'not-an-email'); await submitEarlyAccess(); await sleep(150);
+      ok('signup.rejects_bad_email', !sent && /valid email/i.test(toastText()), toastText());
+      setv('early-access-email', 'tester@example.com'); await submitEarlyAccess(); await sleep(200);
+      const b = sent && String(sent.o && sent.o.body || '');
+      ok('signup.posts_to_netlify_forms', !!sent && /form-name=early-access/.test(b) && /email=tester%40example\.com/.test(b) && /x-www-form-urlencoded/.test(JSON.stringify(sent.o.headers || {})), sent ? sent.u + ' ' + b : 'nothing sent');
+      ok('signup.static_form_present', !!document.querySelector('form[name="early-access"][data-netlify="true"]'));
+      window.fetch = async () => { throw new Error('offline'); }; localStorage.removeItem('SK_EARLY_ACCESS');
+      setv('early-access-email', 'tester2@example.com'); await submitEarlyAccess(); await sleep(150);
+      ok('signup.offline_not_marked_done', !localStorage.getItem('SK_EARLY_ACCESS') && /connection/i.test(toastText()), toastText());
+    } finally { window.fetch = _f; localStorage.removeItem('SK_EARLY_ACCESS'); try { closeModal('modal-early-access'); } catch (e) {} }
+  }
+
   ok('console.no_errors', errs.length === 0, errs.slice(0, 6).join(' | '));
   return { checks: R, ext: window.__ext.slice(0, 10), people: people.length };
 }

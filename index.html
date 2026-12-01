@@ -555,6 +555,13 @@ body.theme-ice{--bg:#0e1418;--bg2:#141c24;--bg3:#1c2830;--bg4:#28363e;--off:#e8f
 </style>
 </head>
 <body>
+<!-- Netlify Forms: static copy of the early-access signup so Netlify registers it at deploy time -->
+<form name="early-access" method="POST" data-netlify="true" netlify-honeypot="bot-field" hidden>
+  <input type="hidden" name="form-name" value="early-access">
+  <input type="email" name="email">
+  <input name="bot-field">
+  <input type="hidden" name="source">
+</form>
 <div class="phone">
   <div class="notch"></div>
   <div class="status-bar">
@@ -4801,11 +4808,29 @@ function openEarlyAccess() {
   openModal('modal-early-access');
 }
 
-function submitEarlyAccess() {
+async function submitEarlyAccess() {
   const email = (document.getElementById('early-access-email')?.value || '').trim();
-  if (!email || !email.includes('@')) { showToast('Enter a valid email'); return; }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showToast('Enter a valid email'); return; }
 
-  // Store locally so we know they signed up
+  // Send it to the SizeKeeper early-access list (Netlify Forms).
+  // On the website this posts to the same site; in the Android app it posts to the live site.
+  const onSite = /(^|\.)size-keeper\.netlify\.app$/.test(location.hostname);
+  const target = onSite ? '/' : 'https://size-keeper.netlify.app/';
+  const body = new URLSearchParams({ 'form-name': 'early-access', email, 'bot-field': '', source: onSite ? 'web' : 'app' }).toString();
+  try {
+    const res = await fetch(target, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body,
+      mode: onSite ? 'same-origin' : 'no-cors',
+    });
+    if (onSite && !res.ok) throw new Error('status ' + res.status);
+  } catch (e) {
+    showToast("Couldn't send — check your connection and try again");
+    return;
+  }
+
+  // Remember on this device that they signed up
   localStorage.setItem('SK_EARLY_ACCESS', email);
 
   // Show thanks state on card
