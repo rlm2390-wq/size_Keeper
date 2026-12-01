@@ -102,7 +102,7 @@ body{background:#111;display:flex;align-items:center;justify-content:center;font
 .nav{padding:16px 20px 12px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;
   background:rgba(17,17,19,0.85);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
   border-bottom:1px solid rgba(255,255,255,0.06);}
-.nav-title{font-size:19px;font-weight:700;color:var(--off);letter-spacing:-0.4px;}
+.nav-title{font-size:19px;font-weight:700;color:var(--off);letter-spacing:-0.4px;min-width:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 8px;}
 .nav-back{display:flex;align-items:center;gap:4px;color:var(--steelL);font-size:14px;font-weight:600;
   cursor:pointer;background:none;border:none;font-family:var(--fd);padding:4px 0;}
 .nav-action{background:none;border:none;color:var(--steelL);font-size:14px;font-weight:600;cursor:pointer;font-family:var(--fd);padding:4px 6px;}
@@ -934,8 +934,8 @@ body.theme-ice{--bg:#0e1418;--bg2:#141c24;--bg3:#1c2830;--bg4:#28363e;--off:#e8f
         <!-- Hero -->
         <div class="prof-hero">
           <div class="prof-av av-bl" id="pf-av">?</div>
-          <div style="flex:1;">
-            <div style="font-size:22px;font-weight:800;color:var(--off);letter-spacing:-0.5px;" id="pf-name">—</div>
+          <div style="flex:1;min-width:0;">
+            <div style="font-size:22px;font-weight:800;color:var(--off);letter-spacing:-0.5px;overflow-wrap:anywhere;" id="pf-name">—</div>
             <div style="font-size:12px;color:var(--muted);font-family:var(--fm);text-transform:uppercase;letter-spacing:1px;margin-top:2px;" id="pf-rel">—</div>
             <div id="pf-completeness" style="margin-top:6px;"></div>
           </div>
@@ -1118,7 +1118,7 @@ body.theme-ice{--bg:#0e1418;--bg2:#141c24;--bg3:#1c2830;--bg4:#28363e;--off:#e8f
         </div>
         <div class="form-sec" style="padding:0;">
           <div class="inp-lbl" id="name-lbl">Name</div>
-          <input class="inp" id="add-name" type="text" placeholder="e.g. Mom, Jake, Sarah">
+          <input class="inp" id="add-name" type="text" maxlength="60" placeholder="e.g. Mom, Jake, Sarah">
           <div class="inp-lbl" id="rel-lbl">Relationship</div>
           <div class="rel-grid" id="rel-grid"></div>
           <div class="inp-lbl" id="sizes-lbl" style="margin-top:8px;">Sizes</div>
@@ -2353,6 +2353,12 @@ function setupAddForm() {
   });
   const szLbl = document.getElementById('sizes-lbl');
   if (szLbl) szLbl.style.display = isPet ? 'none' : 'block';
+  if (!p?.petSizes) {
+    ['collar','harness','sweater','boots','neck','cat-sweater','back','weight','breed'].forEach(f => {
+      const el = document.getElementById('pet-'+f);
+      if (el) el.value = '';
+    });
+  }
   if (isPet && p?.petSizes) {
     const ps = p.petSizes;
     // Shared fields
@@ -2415,7 +2421,7 @@ function selectPetType(type) {
 }
 
 function savePerson() {
-  const name = skCleanText(document.getElementById('add-name').value.trim());
+  const name = skCleanText(document.getElementById('add-name').value.trim()).slice(0, 60).trim();
   if (!name) { showToast('Enter a name'); return; }
   const _ageEl = document.getElementById('add-age'), _ageRow = document.getElementById('age-row');
   const _ageUsed = !!(_ageEl && _ageEl.value && _ageRow && _ageRow.style.display !== 'none' && selectedRel !== 'Pet');
@@ -2435,13 +2441,13 @@ function savePerson() {
     : (existing?.fitNotes || []);
   const petSizes = isPet ? {
     type: selectedPetType,
-    collar: document.getElementById('pet-collar')?.value.trim()||'',
-    harness: document.getElementById('pet-harness')?.value.trim()||'',
+    collar: selectedPetType==='dog' ? (document.getElementById('pet-collar')?.value.trim()||'') : '',
+    harness: selectedPetType==='dog' ? (document.getElementById('pet-harness')?.value.trim()||'') : '',
     sweater: selectedPetType==='dog'
       ? (document.getElementById('pet-sweater')?.value.trim()||'')
       : (document.getElementById('pet-cat-sweater')?.value.trim()||''),
-    boots: document.getElementById('pet-boots')?.value.trim()||'',
-    neck: document.getElementById('pet-neck')?.value.trim()||'',
+    boots: selectedPetType==='dog' ? (document.getElementById('pet-boots')?.value.trim()||'') : '',
+    neck: selectedPetType==='cat' ? (document.getElementById('pet-neck')?.value.trim()||'') : '',
     back: document.getElementById('pet-back')?.value.trim()||'',
     weight: document.getElementById('pet-weight')?.value.trim()||'',
     breed: document.getElementById('pet-breed')?.value.trim()||'',
@@ -2478,7 +2484,6 @@ function savePerson() {
     customPresets: existing?.customPresets || [],
     isSelf: existing?.isSelf || _nextPersonIsSelf,
     favBrands: existing?.favBrands || [],
-    fitNotes: existing?.fitNotes || [],
     growth: existing?.growth || [],
     history: existing?.history || [],
     wishlist: existing?.wishlist || [],
@@ -2519,6 +2524,11 @@ function savePerson() {
 }
 
 function deletePerson() {
+  const p = people.find(x => x.id === editingPersonId);
+  if (!p) return;
+  showConfirm('Delete ' + p.name + '?', 'Their sizes, wishlist and photos will be removed from this phone.', 'Delete', 'var(--red)', _deletePersonConfirmed);
+}
+function _deletePersonConfirmed() {
   const p = people.find(x => x.id === editingPersonId);
   if (p) idbDeleteAll(personPhotoIds(p)); // clean up IDB photos
   people = people.filter(p => p.id !== editingPersonId);
@@ -2589,7 +2599,7 @@ function renderProfile() {
     const ps = p.petSizes;
     const petFields = [
       {k:'collar',l:'Collar'},{k:'harness',l:'Harness'},{k:'sweater',l:'Sweater'},
-      {k:'boots',l: ps.type==='cat' ? 'Neck Girth' : 'Boots'},
+      ps.type==='cat' ? {k:'neck',l:'Neck Girth'} : {k:'boots',l:'Boots'},
       {k:'back',l:'Back Length'},{k:'weight',l:'Weight'}
     ];
     document.getElementById('pf-sizes').innerHTML = petFields.map(f =>
@@ -3546,8 +3556,8 @@ function buildSizeText(p) {
       ps.type === 'dog' && ps.boots && `Boots: ${ps.boots}`,
       ps.type === 'cat' && ps.neck && `Neck: ${ps.neck}`,
       ps.sweater && `Sweater: ${ps.sweater}`,
-      ps.back && `Back: ${ps.back}"`,
-      ps.weight && `Weight: ${ps.weight}lbs`,
+      ps.back && `Back: ${ps.back}${/^\d+(\.\d+)?$/.test(String(ps.back).trim()) ? '"' : ''}`,
+      ps.weight && `Weight: ${ps.weight}${/^\d+(\.\d+)?$/.test(String(ps.weight).trim()) ? ' lbs' : ''}`,
       ps.breed && `Breed: ${ps.breed}`,
     ].filter(Boolean);
     return petFields.join('  ·  ');
@@ -3787,7 +3797,7 @@ function doShare(method) {
   }
 }
 
-function fallbackCopy(text) {
+function fallbackCopy(text, okMsg) {
   // iOS-safe copy: use an input element (textarea selection can fail in iOS Safari)
   const el = document.createElement('input');
   el.value = text;
@@ -3798,19 +3808,19 @@ function fallbackCopy(text) {
   let ok = false;
   try { ok = document.execCommand('copy'); } catch(e) {}
   document.body.removeChild(el);
-  showToast(ok ? 'Sizes copied!' : 'Copy not supported — use Share instead');
+  showToast(ok ? (okMsg || 'Sizes copied!') : 'Copy not supported — use Share instead');
 }
 
 // Robust clipboard write: async API first, iOS fallback second
-async function robustCopy(text) {
+async function robustCopy(text, okMsg) {
   if (navigator.clipboard && navigator.clipboard.writeText) {
     try {
       await navigator.clipboard.writeText(text);
-      showToast('Sizes copied!');
+      showToast(okMsg || 'Sizes copied!');
       return;
     } catch(e) { /* fall through */ }
   }
-  fallbackCopy(text);
+  fallbackCopy(text, okMsg);
 }
 
 // ══════════════════════════════════════════════════
@@ -5931,7 +5941,8 @@ function copyShoppingList() {
     preds.forEach(pr => { text += `  ⚠️ New ${pr.field} needed soon (currently ${pr.currentSize})\n`; });
     text += '\n';
   });
-  robustCopy(text);
+  if (!/\n\S/.test(text.slice(text.indexOf('\n')))) { showToast('Shopping list is empty'); return; }
+  robustCopy(text, 'Shopping list copied!');
   haptic('light');
 }
 

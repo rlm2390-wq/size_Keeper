@@ -13,7 +13,7 @@ async () => {
   window.__ext = [];
   window.open = u => { window.__ext.push('open:' + u); return null; };
   try { navigator.share = async d => { window.__ext.push('share'); }; } catch (e) {}
-  try { Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { window.__ext.push('clip:' + String(t).slice(0, 80)); }, write: async () => {} }, configurable: true }); } catch (e) {}
+  try { Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { window.__clipFull = String(t); window.__ext.push('clip:' + String(t).slice(0, 80)); }, write: async () => {} }, configurable: true }); } catch (e) {}
   HTMLAnchorElement.prototype.click = function () { window.__ext.push('anchor:' + (this.download ? 'download ' : '') + String(this.href).slice(0, 60)); };
   window.confirm = () => true; window.alert = () => {}; window.prompt = () => null;
 
@@ -177,6 +177,138 @@ async () => {
   const tabs = [...document.querySelectorAll('.tab')].filter(vis);
   const covered = tabs.filter(t => { const r = t.getBoundingClientRect(); const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return top && !t.contains(top) && !top.contains(t); }).map(t => t.textContent.trim());
   ok('layout.tabs_tappable', covered.length === 0, covered.join(','));
+
+  // ---------- 12b. Day 2 checks (2026-12-01) ----------
+  const P = n => people.find(p => p.name === n);
+  const stored = () => JSON.parse(localStorage.getItem('sizekeeper_v1') || '{}');
+  // Fit notes typed on the Add form are kept
+  await add({ name: 'Fit Tester', rel: 'Friend', f: { 'add-shirt': 'M', 'add-fitnotes': 'Runs small, Long arms' } });
+  ok('form.fit_notes_saved', (P('Fit Tester')?.fitNotes || []).includes('Runs small'), JSON.stringify(P('Fit Tester')?.fitNotes));
+  // Pets: units not doubled, cat neck shown on profile
+  const maxTxt = P('Max') ? buildSizeText(P('Max')) : '';
+  ok('pet.no_double_units', maxTxt && !/lb\s*lbs|lbslbs|""/i.test(maxTxt), maxTxt);
+  await add({ name: 'Mittens', rel: 'Pet', pet: 'cat', f: { 'pet-neck': '9in', 'pet-weight': '9' } });
+  if (P('Mittens')) { currentPersonId = P('Mittens').id; nav('profile'); await sleep(250); }
+  const pfTxt = document.getElementById('pf-sizes')?.innerText || '';
+  const mps = P('Mittens')?.petSizes || {};
+  ok('pet.new_pet_starts_blank', !mps.collar && !mps.harness && !mps.breed, JSON.stringify(mps));
+  ok('pet.cat_neck_shown', /9in/.test(pfTxt), pfTxt.replace(/\s+/g, ' ').slice(0, 120));
+  // Wishlist: add, mark done, remove — and it is saved
+  const mason = P('Mason');
+  currentPersonId = mason.id; nav('profile'); await sleep(250);
+  document.querySelector("#screen-profile [onclick=\"openModal('modal-wish')\"]")?.click(); await sleep(250);
+  setv('wish-item', 'Soccer cleats'); setv('wish-store', 'Dick’s'); setv('wish-price', '$45');
+  document.querySelector('#modal-wish button[onclick="saveWish()"]')?.click(); await sleep(300);
+  const wIdx = (mason.wishlist || []).findIndex(w => w.item === 'Soccer cleats');
+  const wishShown = /Soccer cleats/.test(document.getElementById('pf-wishlist')?.innerText || '');
+  document.querySelectorAll('#pf-wishlist .wish-check')[wIdx]?.click(); await sleep(200);
+  const doneSaved = (stored().people || []).find(p => p.id === mason.id)?.wishlist?.[wIdx]?.done === true;
+  ok('wishlist.add_and_done', wIdx >= 0 && wishShown && doneSaved, `idx ${wIdx} shown ${wishShown} doneSaved ${doneSaved}`);
+  // Shopping list: undone wish appears; copy includes it; empty list doesn't copy just a header
+  mason.wishlist[wIdx].done = false; saveData();
+  nav('shopping-list'); await sleep(250);
+  const slTxt = document.getElementById('shopping-list-wrap')?.innerText || '';
+  window.__ext = []; copyShoppingList(); await sleep(150);
+  const clip = window.__ext.find(e => e.startsWith('clip:')) || '';
+  ok('shopping.wish_listed_and_copied', /Soccer cleats/.test(slTxt) && /Mason:[\s\S]*Soccer cleats/.test(window.__clipFull || ''), clip.slice(0, 120));
+  const savedPeople = people; people = [];
+  window.__ext = []; copyShoppingList(); await sleep(150);
+  const emptyClip = window.__ext.find(e => e.startsWith('clip:')) ? window.__clipFull : null;
+  people = savedPeople;
+  ok('shopping.empty_copy_not_header_only', !emptyClip || !/^🛒 Shopping List\s*$/.test(emptyClip), emptyClip || toastText());
+  // Remove wish
+  currentPersonId = mason.id; nav('profile'); await sleep(250);
+  const wl0 = mason.wishlist.length;
+  [...document.querySelectorAll('#pf-wishlist [onclick^="removeWish"]')][wIdx]?.click(); await sleep(200);
+  ok('wishlist.remove', mason.wishlist.length === wl0 - 1 && !(stored().people || []).find(p => p.id === mason.id).wishlist.some(w => w.item === 'Soccer cleats'));
+  // Copy Sizes To: no pets / no self-copy in list, sizes land on the target
+  openCopySizesModal(); await sleep(250);
+  const csTxt = document.getElementById('copy-sizes-list')?.innerText || '';
+  const ty = P('Cousin Ty');
+  document.querySelector(`#copy-sizes-list [onclick="copySizesTo('${mason.id}','${ty.id}')"]`)?.click(); await sleep(250);
+  ok('copysizes.targets_and_result', !/\bMax\b|Whiskers|\bMason\b/.test(csTxt) && ty.pants === '14' && ty.shirt === 'Youth L (14)' && !document.getElementById('modal-copy-sizes').classList.contains('show'), `list:${csTxt.replace(/\s+/g, ' ').slice(0, 80)} ty:${ty.shirt}/${ty.pants}`);
+  // Share card + vCard content
+  const dee = P("Aunt Dee O'Brien"); currentPersonId = dee.id; nav('profile'); await sleep(200);
+  openShareModal(); await sleep(250);
+  const shTxt = document.getElementById('modal-share')?.innerText || '';
+  closeModal('modal-share');
+  const vcf = generateVcf({ ...dee, favBrands: ['Levi’s', 'J.Crew; Outlet'] });
+  ok('share.card_and_vcard', /Aunt Dee O'Brien/.test(shTxt) && /Shirt/i.test(shTxt) && /\r\nFN:Aunt Dee O'Brien\r\n/.test(vcf) && /BDAY:19901224/.test(vcf) && /J\.Crew\\; Outlet/.test(vcf) && /Shirt: S/.test(vcf) && vcf.endsWith('END:VCARD'), vcf.replace(/\r\n/g, ' ⏎ ').slice(0, 200));
+  // Export → wipe one person → re-import round trip
+  let blobTxt = null; const _cou = URL.createObjectURL;
+  URL.createObjectURL = b => { b.text().then(t => blobTxt = t); return 'blob:test'; };
+  try { await exportData(); } catch (e) { errs.push('export:' + e.message); }
+  await sleep(300); URL.createObjectURL = _cou;
+  let rt = 'no export';
+  if (blobTxt) {
+    const bk = JSON.parse(blobTxt); const masonBefore = JSON.stringify({ s: mason.shirt, p: mason.pants, g: mason.groupIds });
+    people = people.filter(p => p.id !== mason.id); saveData();
+    await _doImport(bk); await sleep(200);
+    const m2 = P('Mason');
+    rt = m2 ? JSON.stringify({ s: m2.shirt, p: m2.pants, g: m2.groupIds }) === masonBefore && /Imported 1 new profile/.test(toastText()) && people.length === bk.people.length : 'Mason missing after import';
+    ok('backup.export_reimport_roundtrip', rt === true, rt === true ? '' : rt + ' | ' + toastText());
+  } else ok('backup.export_reimport_roundtrip', false, rt);
+  // Theme switch persists
+  applyTheme('forest'); await sleep(100);
+  const thOk = document.body.classList.contains('theme-forest') && stored().theme === 'forest' && document.querySelectorAll('#theme-grid .theme-swatch.active').length <= 1;
+  applyTheme('charcoal');
+  ok('settings.theme_switch_persists', thOk && document.body.classList.contains('theme-charcoal') && !document.body.classList.contains('theme-forest'), document.body.className);
+  // Every modal opens, has a way out, closes (button + Escape)
+  const modalProblems = [];
+  for (const m of document.querySelectorAll('.modal-overlay')) {
+    if (m.id === 'modal-barcode') continue;
+    openModal(m.id); await sleep(60);
+    if (!m.classList.contains('show')) modalProblems.push(m.id + ': did not open');
+    const exit = /closeModal|closeConfirm|close/i.test(m.getAttribute('onclick') || '') || [...m.querySelectorAll('[onclick]')].some(e => /closeModal|closeConfirm|close[A-Z]/.test(e.getAttribute('onclick')));
+    if (!exit) modalProblems.push(m.id + ': no close control');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await sleep(60);
+    if (m.classList.contains('show')) { modalProblems.push(m.id + ': Escape did not close'); closeModal(m.id); }
+  }
+  ok('modals.open_close_all', modalProblems.length === 0, modalProblems.join(', '));
+  // Delete person asks first
+  const fitT = P('Fit Tester');
+  currentPersonId = fitT.id; nav('profile'); await sleep(200);
+  [...document.querySelectorAll('#screen-profile button')].find(b => b.textContent.trim() === 'Edit')?.click(); await sleep(300);
+  [...document.querySelectorAll('#screen-add [onclick="deletePerson()"]')].find(vis)?.click(); await sleep(250);
+  const stillThere = !!P('Fit Tester'), askShown = document.getElementById('modal-confirm').classList.contains('show');
+  if (askShown) { closeConfirm(true); await sleep(300); }
+  ok('delete.person_confirms_first', stillThere && askShown && !P('Fit Tester') && !(stored().people || []).some(p => p.name === 'Fit Tester'), `stillThere:${stillThere} ask:${askShown} after:${!!P('Fit Tester')}`);
+  // Very long name is capped; nothing wider than the screen
+  const longName = 'Bartholomew'.repeat(15);
+  await add({ name: longName, rel: 'Friend', f: { 'add-shirt': 'L' } });
+  const ln = people.find(p => p.name.startsWith('BartholomewBartholomew'));
+  ok('input.long_name_capped', ln && ln.name.length <= 60, ln ? ln.name.length + ' chars' : 'not saved');
+  const wide = [];
+  for (const [scr, pid] of [['home'], ['profile', ln?.id], ['groups'], ['gift-list'], ['shopping-list'], ['family']]) {
+    if (pid) currentPersonId = pid; nav(scr); await sleep(450);
+    const root = document.getElementById('screen-' + scr);
+    const w = [...root.querySelectorAll('*')].filter(e => { if (!vis(e)) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.right > innerWidth + 2 && !e.closest('[style*=overflow-x],[class*=scroll],[class*=chips],.filter-row'); });
+    if (w.length) wide.push(scr + ':' + (w[0].className || w[0].tagName) + '(' + Math.round(w[0].getBoundingClientRect().right) + ')');
+  }
+  ok('layout.no_wider_than_screen', wide.length === 0, wide.join(' ; '));
+  // Long names are never silently chopped (wrap or show "…")
+  const chopped = [];
+  for (const [scr, pid] of [['home'], ['profile', ln?.id], ['gift-list']]) {
+    if (pid) currentPersonId = pid; nav(scr); await sleep(450);
+    [...document.querySelectorAll('#screen-' + scr + ' *')].filter(e => vis(e) && e.children.length === 0 && e.textContent.includes('BartholomewBartholomew')).forEach(e => {
+      let cut = false;
+      for (let a = e; a && a !== document.body; a = a.parentElement) { const cs = getComputedStyle(a); if (a.scrollWidth > a.clientWidth + 2 && cs.overflowX !== 'visible' && cs.textOverflow !== 'ellipsis' && !(a === e || cs.overflowX === 'auto' || cs.overflowX === 'scroll')) { cut = true; break; } if (a !== e && cs.overflowX !== 'visible') break; }
+      const r = e.getBoundingClientRect(); if (r.right > innerWidth + 2) cut = true;
+      if (cut) chopped.push(scr + ':' + (e.id || e.className || e.tagName));
+    });
+  }
+  ok('layout.long_names_not_chopped', chopped.length === 0, chopped.join(' ; '));
+  // Screens finish sliding in quickly (was ~1s on the live site)
+  currentPersonId = P('Mason').id; nav('profile'); await sleep(400);
+  const slideX = Math.round(document.getElementById('screen-profile').getBoundingClientRect().left);
+  ok('motion.profile_in_place_400ms', slideX === 0, 'left=' + slideX);
+  // Emoji + right-to-left name round trip
+  await add({ name: 'سارة 🌸', rel: 'Friend', f: { 'add-shirt': 'S' } });
+  activeGroupFilter = null; nav('home'); await sleep(250);
+  ok('input.emoji_rtl_name', !!P('سارة 🌸') && (document.getElementById('screen-home').innerText || '').includes('سارة 🌸') && (stored().people || []).some(p => p.name === 'سارة 🌸'), `saved:${!!P('سارة 🌸')} names:${people.slice(-3).map(p => p.name).join('|')} toast:${toastText()}`);
+  // Everything in memory is what's saved (reload persistence)
+  const st = stored();
+  ok('persist.memory_matches_storage', st.people?.length === people.length && st.groups?.length === groups.length && JSON.stringify(st.people.map(p => [p.id, p.shirt, (p.groupIds || []).length])) === JSON.stringify(people.map(p => [p.id, p.shirt, (p.groupIds || []).length])), `${st.people?.length}/${people.length}`);
 
   // ---------- 13. Bulk load / speed ----------
   const t0 = performance.now(); for (let i = 0; i < 3; i++) renderHome(); const ms = Math.round((performance.now() - t0) / 3);
