@@ -310,6 +310,126 @@ async () => {
   const st = stored();
   ok('persist.memory_matches_storage', st.people?.length === people.length && st.groups?.length === groups.length && JSON.stringify(st.people.map(p => [p.id, p.shirt, (p.groupIds || []).length])) === JSON.stringify(people.map(p => [p.id, p.shirt, (p.groupIds || []).length])), `${st.people?.length}/${people.length}`);
 
+  // ---------- 12c. Day 3 checks (2026-12-02) ----------
+  const liam = P('Liam');
+  // Gift notes + preferences stay on screen after Save (#37)
+  currentPersonId = liam.id; nav('gift-detail'); await sleep(350);
+  gfdToggleNotesEdit(); await sleep(80); setv('gfd-notes-wants', 'Lego Technic set'); gfdSaveNotes(); await sleep(250);
+  const nView = document.getElementById('gfd-notes-view');
+  ok('gift.notes_visible_after_save', vis(nView) && /Lego Technic/.test(nView.innerText) && !vis(document.getElementById('gfd-notes-edit')), `view:${vis(nView)} txt:${(nView?.innerText || '').slice(0, 60)}`);
+  gfdTogglePrefsEdit(); await sleep(80); setv('gfd-pref-color', 'Green'); setv('gfd-pref-hobbies', 'Soccer, Minecraft'); gfdSavePrefs(); await sleep(250);
+  const pView = document.getElementById('gfd-prefs-view');
+  ok('gift.prefs_visible_after_save', vis(pView) && /Minecraft/.test(pView.innerText) && !vis(document.getElementById('gfd-prefs-edit')), `view:${vis(pView)} txt:${(pView?.innerText || '').slice(0, 60)}`);
+  // Code typed into gift notes / wishlist never runs
+  window.__xss2 = 0;
+  gfdToggleNotesEdit(); await sleep(80); setv('gfd-notes-likes', '<img src=x onerror="window.__xss2=1">Dinosaurs'); gfdSaveNotes(); await sleep(300);
+  nav('profile'); await sleep(250);
+  openModal('modal-wish'); await sleep(150); setv('wish-item', '<img src=x onerror="window.__xss2=2">Bike'); setv('wish-store', ''); setv('wish-price', '');
+  document.querySelector('#modal-wish button[onclick="saveWish()"]')?.click(); await sleep(300);
+  nav('shopping-list'); await sleep(300); nav('gift-detail'); await sleep(300);
+  ok('security.no_html_in_notes_or_wishlist', !window.__xss2 && !document.querySelector('img[src="x"]'), 'xss=' + window.__xss2);
+  liam.wishlist = (liam.wishlist || []).filter(w => !/Bike/.test(w.item)); saveData();
+  // Pets don't add "Shirt size unknown" lines to the shopping list (#38)
+  nav('shopping-list'); await sleep(300);
+  const petLines = [...document.querySelectorAll('#shopping-list-wrap > div')].filter(s => /^(Max|Whiskers|Mittens)$/m.test(s.innerText) && /size unknown/i.test(s.innerText)).map(s => s.innerText.split('\n')[0]);
+  ok('shopping.no_pet_clothing_lines', petLines.length === 0, petLines.join(','));
+  // Logging a growth update changes current sizes; an older entry doesn't (#40), and the date reads clearly (#50)
+  const emma = P('Emma'); currentPersonId = emma.id; nav('profile'); await sleep(300);
+  initGrowthModal(); await sleep(100); setv('gr-shirt', '6'); setv('gr-shoes', '12C'); setv('gr-date', todayStr()); saveGrowthEntry(); await sleep(300);
+  const emSaved = (stored().people || []).find(p => p.id === emma.id) || {};
+  ok('growth.updates_current_sizes', emma.shirt === '6' && emma.shoes === '12C' && emma.pants === '5T' && emSaved.shirt === '6' && /\b6\b/.test(document.getElementById('pf-sizes')?.innerText || ''), `${emma.shirt}/${emma.pants}/${emma.shoes} saved:${emSaved.shirt}`);
+  initGrowthModal(); await sleep(100); setv('gr-shirt', '3T'); setv('gr-date', '2024-01-15'); saveGrowthEntry(); await sleep(300);
+  ok('growth.older_entry_keeps_current', emma.shirt === '6' && emma.growth.length === 2, `shirt:${emma.shirt} entries:${emma.growth.length}`);
+  const gDates = [...document.querySelectorAll('#pf-growth .growth-date')].map(e => e.textContent.trim());
+  const expD = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  ok('growth.date_readable', gDates.includes(expD) && gDates.includes('Jan 15, 2024'), gDates.join(' | ') + ' expected ' + expD);
+  // Babies show months, not "Age 0"/"Age 1" (#44)
+  currentPersonId = P('Baby Noah').id; nav('profile'); await sleep(300);
+  const relTxt = document.getElementById('pf-rel')?.textContent || '';
+  ok('age.baby_shows_months', /\b\d+ months?\b/.test(relTxt) && !/Age \d/.test(relTxt), relTxt);
+  // Groups: "1 member" (#42); duplicate group name blocked (#41)
+  nav('groups'); await sleep(200);
+  await mkGroup('Golf Buddies', '🌍'); const golf = groups.find(g => g.name === 'Golf Buddies');
+  if (golf) { P('Uncle Ray').groupIds = [...(P('Uncle Ray').groupIds || []), golf.id]; saveData(); }
+  nav('groups'); await sleep(250);
+  const grTxt = document.getElementById('groups-list')?.innerText || '';
+  ok('groups.member_count_grammar', /\b1 member\b/.test(grTxt) && !/\b1 members\b/.test(grTxt), grTxt.replace(/\s+/g, ' ').slice(0, 160));
+  const gBefore = groups.length;
+  await mkGroup('grandkids', '❤️');
+  ok('groups.duplicate_name_blocked', groups.length === gBefore && /already/i.test(toastText()), `groups ${gBefore}→${groups.length} toast:${toastText()}`);
+  try { closeModal('modal-add-group'); } catch (e) {}
+  // Backing out of Rename, then "+ New" creates a new group instead of renaming the old one (#51)
+  const g0name = groups[0].name, gCount = groups.length;
+  editGroupName(groups[0].id); await sleep(150); document.getElementById('modal-add-group').click(); await sleep(150);
+  await mkGroup('Book Club', '🌍');
+  ok('groups.new_after_cancelled_rename', groups.length === gCount + 1 && groups[0].name === g0name && groups.some(g => g.name === 'Book Club'), `count ${gCount}→${groups.length} first:${groups[0].name}`);
+  // Birthdays from 1800 rejected (#43)
+  const ancient = await add({ name: 'Old Timer', rel: 'Other', f: { 'add-bday': '1800-01-01' } });
+  ok('input.ancient_birthday_blocked', ancient.added === 0 || !P('Old Timer')?.birthday, JSON.stringify(ancient));
+  if (P('Old Timer')) { people = people.filter(p => p.name !== 'Old Timer'); saveData(); }
+  // Duplicate person name gets a heads-up (#20)
+  const dupR = await add({ name: 'Liam', rel: 'Kid', f: { 'add-shirt': '8' } });
+  ok('input.duplicate_name_heads_up', /already/i.test(dupR.toast), JSON.stringify(dupR));
+  people = people.filter(p => !(p.name === 'Liam' && p.id !== liam.id)); saveData();
+  // "Who wears?" says which pet size matched (#45)
+  nav('size-search'); await sleep(250);
+  const rL2 = await q('L');
+  ok('search.pet_size_shown', /Harness L/.test(rL2), rL2.replace(/\s+/g, ' ').slice(0, 200));
+  // One combined "start tracking growth" alert, not one per kid (#22)
+  nav('alerts'); await sleep(300);
+  const trackAlerts = [...document.querySelectorAll('#alerts-list .alert-title')].filter(e => /Start tracking/i.test(e.textContent)).length;
+  ok('alerts.growth_start_grouped', trackAlerts <= 1, trackAlerts + ' "Start tracking" alerts');
+  // Backups include settings (#49)
+  let bk2 = null; const _cou2 = URL.createObjectURL;
+  URL.createObjectURL = b => { b.text().then(t => bk2 = JSON.parse(t)); return 'blob:test'; };
+  try { await exportData(); } catch (e) { errs.push('export2:' + e.message); }
+  await sleep(300); URL.createObjectURL = _cou2;
+  ok('backup.includes_settings', !!bk2 && !!bk2.settings && bk2.settings.theme === currentTheme && !!bk2.settings.reminderSettings && 'currentFontPair' in bk2.settings, bk2 ? JSON.stringify(bk2.settings || null).slice(0, 120) : 'no export');
+  // Enter in the Name field moves on instead of doing nothing (#48)
+  nav('home'); await sleep(200);
+  document.querySelector('#screen-home button[onclick*="nav(\'add\')"]')?.click(); await sleep(300);
+  const nameEl = document.getElementById('add-name'); nameEl.focus(); setv('add-name', 'Enter Tester');
+  nameEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); await sleep(250);
+  const ae = document.activeElement;
+  ok('input.enter_in_name_moves_on', (ae && ae !== nameEl && ae.closest('#screen-add') && /INPUT|SELECT|TEXTAREA/.test(ae.tagName)) || !!P('Enter Tester'), 'active=' + (ae?.id || ae?.tagName));
+  if (P('Enter Tester')) { people = people.filter(p => p.name !== 'Enter Tester'); saveData(); }
+  nav('home'); await sleep(200);
+  // Every pop-up has a visible Cancel / × / Close (#46)
+  const noBtn = [];
+  for (const m of document.querySelectorAll('.modal-overlay')) {
+    if (m.id === 'modal-barcode') continue;
+    openModal(m.id); await sleep(40);
+    const has = [...m.querySelectorAll('*')].some(e => e !== m && vis(e) && (/^(Cancel|Close|×|✕|Done|Not now|Maybe later|Skip)$/i.test(e.textContent.trim()) || /closeModal|closeConfirm/.test(e.getAttribute('onclick') || '')));
+    if (!has) noBtn.push(m.id.replace('modal-', ''));
+    closeModal(m.id); try { closeConfirm(); } catch (e) {}
+  }
+  ok('modals.visible_close_button', noBtn.length === 0, noBtn.join(', '));
+  // After adding someone while a group filter is on, they still show on Home (#35)
+  const filtG = groups.find(g => g.name === 'Grandkids');
+  activeGroupFilter = filtG?.id || null; nav('home'); await sleep(200);
+  const filterWasOn = !!activeGroupFilter;
+  await add({ name: 'Neighbor Sam', rel: 'Friend', f: { 'add-shirt': 'M' } });
+  nav('home'); await sleep(300);
+  ok('home.new_person_visible_after_filter', filterWasOn && homeNames().includes('Neighbor Sam'), 'filter=' + activeGroupFilter + ' shown:' + [...new Set(homeNames())].slice(0, 6).join(','));
+  activeGroupFilter = null; nav('home'); await sleep(200);
+  // Wide-but-short windows (laptop, phone sideways): tab bar reachable (#39)
+  const frameCheck = async (w, h) => {
+    const f = document.createElement('iframe'); f.style.cssText = `position:fixed;left:0;top:0;width:${w}px;height:${h}px;border:0;visibility:hidden;`;
+    f.src = location.href; document.body.appendChild(f); await new Promise(r => { f.onload = r; setTimeout(r, 4000); }); await sleep(900);
+    let res = 'no frame';
+    try { const d = f.contentDocument; const tb = d.querySelector('.tab-bar').getBoundingClientRect(); const ph = d.querySelector('.phone').getBoundingClientRect(); res = (tb.bottom <= h + 1 && ph.top >= -1 && tb.height > 0) ? true : `${w}x${h}: phone top ${Math.round(ph.top)} tabs bottom ${Math.round(tb.bottom)}`; } catch (e) { res = e.message; }
+    f.remove(); return res;
+  };
+  const fl = await frameCheck(1280, 700), fp = await frameCheck(844, 390);
+  ok('layout.wide_short_window_fits', fl === true && fp === true, `${fl} ; ${fp}`);
+  // Page structure: tab bar holds only tabs; every pop-up and the toast sit in the app frame, not inside the tab bar
+  const tbKids = [...document.querySelector('.tab-bar').children].filter(c => !c.classList.contains('tab')).map(c => c.className || c.tagName);
+  const strayModals = [...document.querySelectorAll('.modal-overlay')].filter(m => m.parentElement.closest('.tab-bar') || !m.closest('.phone')).map(m => m.id);
+  ok('layout.html_structure', tbKids.length === 0 && strayModals.length === 0 && !document.querySelector('.tab-bar .toast, .tab-bar .home-indicator'), `tab-bar extras: ${tbKids.slice(0, 4).join(',')} (${tbKids.length}); stray modals: ${strayModals.length}`);
+  // Everything still saved after all of the above
+  const st2 = stored();
+  ok('persist.after_day3_features', JSON.stringify(st2.people.map(p => [p.id, p.shirt, p.giftNotes?.wants || '', (p.growth || []).length])) === JSON.stringify(people.map(p => [p.id, p.shirt, p.giftNotes?.wants || '', (p.growth || []).length])) && st2.groups.length === groups.length, `${st2.people.length}/${people.length}`);
+
   // ---------- 13. Bulk load / speed ----------
   const t0 = performance.now(); for (let i = 0; i < 3; i++) renderHome(); const ms = Math.round((performance.now() - t0) / 3);
   ok('speed.home_render_under_100ms', ms < 100, ms + ' ms for ' + people.length + ' people');

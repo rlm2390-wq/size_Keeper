@@ -73,6 +73,9 @@ body{background:#111;display:flex;align-items:center;justify-content:center;font
 .screen.anim-in{animation:slideIn 0.28s cubic-bezier(0.4,0,0.2,1) both;}
 .screen.anim-back{animation:slideIn 0.28s cubic-bezier(0.4,0,0.2,1) reverse both;}
 
+/* Wide but short windows (laptop, phone sideways): keep the whole frame on screen */
+@media(min-width:501px){.phone{max-height:100vh;max-height:100dvh;}}
+
 /* ── MOBILE FULL SCREEN ── */
 @media(max-width:500px){
   body{display:block;background:var(--bg);}
@@ -215,6 +218,8 @@ body{background:#111;display:flex;align-items:center;justify-content:center;font
   max-height:88%;overflow-y:auto;transform:translateY(100%);
   transition:transform 0.32s cubic-bezier(0.32,0.72,0,1);}
 .modal-overlay.show .modal-sheet{transform:translateY(0);}
+.modal-sheet{position:relative;}
+.modal-x{position:absolute;top:10px;right:12px;width:36px;height:36px;border-radius:18px;border:none;background:rgba(255,255,255,0.08);color:var(--off);font-size:22px;line-height:36px;padding:0;cursor:pointer;z-index:2;}
 .modal-handle{width:32px;height:4px;background:rgba(255,255,255,0.15);border-radius:2px;margin:0 auto 18px;}
 .modal-title{font-size:18px;font-weight:700;color:var(--off);margin-bottom:4px;letter-spacing:-0.3px;}
 .modal-sub{font-size:12px;font-family:var(--fm);color:var(--muted);margin-bottom:16px;}
@@ -1730,7 +1735,7 @@ body.theme-ice{--bg:#0e1418;--bg2:#141c24;--bg3:#1c2830;--bg4:#28363e;--off:#e8f
     <div class="tab" id="tab-more" onclick="openMoreMenu()">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>
       <span>More</span>
-    </div</div>
+    </div>
   </div>
   <div class="home-indicator"></div>
 
@@ -2124,7 +2129,23 @@ function openModal(id) {
 function closeModal(id) {
   const el = document.getElementById(id);
   if (el) el.classList.remove('show');
+  // Backing out of "Rename group" must not leave the form in rename mode (next "New" would rename instead)
+  if (id === 'modal-add-group') { editingGroupId = null; const gn = document.getElementById('group-name'); if (gn) gn.value = ''; }
 }
+// Every pop-up gets a visible × if it has no Cancel/Close of its own
+function skAddModalCloseButtons() {
+  document.querySelectorAll('.modal-overlay').forEach(m => {
+    if (m.id === 'modal-barcode' || m.id === 'modal-confirm') return;
+    const sheet = m.querySelector('.modal-sheet'); if (!sheet || sheet.querySelector('.modal-x')) return;
+    const has = [...sheet.querySelectorAll('[onclick]')].some(e => /closeModal|closeConfirm/.test(e.getAttribute('onclick')) || /^(Cancel|Close|×|✕|Done)$/i.test(e.textContent.trim()));
+    if (has) return;
+    const b = document.createElement('button');
+    b.className = 'modal-x'; b.type = 'button'; b.setAttribute('aria-label', 'Close'); b.textContent = '×';
+    b.setAttribute('onclick', "closeModal('" + m.id + "')");
+    sheet.insertBefore(b, sheet.firstChild);
+  });
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', skAddModalCloseButtons); else skAddModalCloseButtons();
 document.addEventListener('keydown', function(ev) {
   if (ev.key !== 'Escape') return;
   const open = [...document.querySelectorAll('.modal-overlay.show')];
@@ -2254,7 +2275,7 @@ function renderHome() {
       <div class="card" onclick="currentPersonId='${p.id}';nav('profile')">
         <div class="av ${p.avClass}">${p.av}</div>
         <div style="flex:1;min-width:0;">
-          <div style="font-size:15px;font-weight:700;color:var(--off);">${p.name}</div>
+          <div style="font-size:15px;font-weight:700;color:var(--off);overflow-wrap:anywhere;">${p.name}</div>
           <div style="font-size:11px;font-family:var(--fm);color:var(--muted);margin-top:2px;">${p.rel || 'No relation set'}</div>
           <div class="tags" style="margin-top:6px;">${tags.map(t => `<span class="tag tag-go">${t}</span>`).join('')}${groupTags}</div>
         </div>
@@ -2427,6 +2448,17 @@ function selectPetType(type) {
   if (bootsLbl) bootsLbl.textContent = type === 'dog' ? 'Boots' : 'Neck Girth';
 }
 
+document.addEventListener('keydown', function(ev) {
+  if (ev.key !== 'Enter' || ev.isComposing) return;
+  const t = ev.target;
+  if (!t || t.tagName !== 'INPUT' || !t.closest || !t.closest('#screen-add')) return;
+  ev.preventDefault();
+  const fields = [...document.querySelectorAll('#screen-add input.inp, #screen-add input[type=date], #screen-add input[type=number]')]
+    .filter((e, i, a) => a.indexOf(e) === i && e.offsetParent !== null && !e.disabled && e.type !== 'hidden');
+  const i = fields.indexOf(t);
+  if (i >= 0 && i < fields.length - 1) fields[i + 1].focus(); else { t.blur(); savePerson(); }
+});
+
 function savePerson() {
   const name = skCleanText(document.getElementById('add-name').value.trim()).slice(0, 60).trim();
   if (!name) { showToast('Enter a name'); return; }
@@ -2438,8 +2470,10 @@ function savePerson() {
   }
   const _bdEl = document.getElementById('add-bday');
   if (!_ageUsed && _bdEl && _bdEl.value && _bdEl.value > dateStr(new Date())) { showToast("Birthday can't be in the future"); return; }
+  if (!_ageUsed && _bdEl && _bdEl.value && selectedRel !== 'Pet' && ageYears(_bdEl.value) > 120) { showToast('Check the birthday year'); return; }
   const id = editingPersonId || ('p' + Date.now());
   const existing = people.find(x => x.id === id);
+  const _dupName = people.some(x => x.id !== id && x.name.trim().toLowerCase() === name.toLowerCase());
   const avClass = existing?.avClass || AV_CLASSES[people.length % AV_CLASSES.length];
   const av = REL_EMOJIS[selectedRel] || name[0].toUpperCase();
   const isPet = selectedRel === 'Pet';
@@ -2519,7 +2553,8 @@ function savePerson() {
   const wasSelf = _nextPersonIsSelf;
   _nextPersonIsSelf = false; // reset after use
   haptic('success');
-  showToast(existing ? 'Saved!' : wasSelf ? 'Your profile is set up!' : 'Person added!');
+  if (!existing && activeGroupFilter && !person.groupIds.includes(activeGroupFilter)) activeGroupFilter = null; // don't hide the person just added
+  showToast(_dupName ? `Saved — note: you already have someone named ${name}` : existing ? 'Saved!' : wasSelf ? 'Your profile is set up!' : 'Person added!');
   nav('profile');
   // Show "Add another" banner if this was a new (not self) person
   if (!existing && !wasSelf) {
@@ -2593,7 +2628,7 @@ function renderProfile() {
     if (m < 0 || (m === 0 && today.getDate() < bday.getDate())) age--;
     if (age >= 0 && age < 120) {
       const isBday = today.getMonth() === bday.getMonth() && today.getDate() === bday.getDate();
-      relLine += (relLine ? ' · ' : '') + 'Age ' + age + (isBday ? ' 🎂' : '');
+      relLine += (relLine ? ' · ' : '') + ageLabel(p.birthday) + (isBday ? ' 🎂' : '');
     }
   }
   document.getElementById('pf-rel').textContent = relLine;
@@ -3450,7 +3485,7 @@ function renderGiftList() {
     return `<div class="card" onclick="currentPersonId='${p.id}';nav('gift-detail')">
       <div class="av ${p.avClass}">${p.av}</div>
       <div style="flex:1;min-width:0;">
-        <div style="font-size:15px;font-weight:700;color:var(--off);">${p.name}</div>
+        <div style="font-size:15px;font-weight:700;color:var(--off);overflow-wrap:anywhere;">${p.name}</div>
         <div class="tags" style="margin-top:6px;">${tags.map(t=>`<span class="tag tag-go">${t}</span>`).join('')}</div>
       </div>
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--bg4)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
@@ -3472,8 +3507,8 @@ function renderGroups() {
     `<div class="card" onclick="currentGroupId='${g.id}';nav('group-detail')">
       <div class="av av-pu" style="font-size:20px;">${g.emoji}</div>
       <div style="flex:1;">
-        <div style="font-size:15px;font-weight:700;color:var(--off);">${g.name}</div>
-        <div style="font-size:11px;font-family:var(--fm);color:var(--muted);">${people.filter(p=>(p.groupIds||[]).includes(g.id)).length} members</div>
+        <div style="font-size:15px;font-weight:700;color:var(--off);overflow-wrap:anywhere;">${g.name}</div>
+        <div style="font-size:11px;font-family:var(--fm);color:var(--muted);">${(n => n + (n === 1 ? ' member' : ' members'))(people.filter(p=>(p.groupIds||[]).includes(g.id)).length)}</div>
       </div>
       <div style="display:flex;gap:8px;align-items:center;">
         <span style="font-size:12px;font-weight:600;color:var(--muted);font-family:var(--fm);cursor:pointer;padding:4px 8px;"
@@ -3494,6 +3529,7 @@ function selectGroupEmoji(el, emoji) {
 function saveGroup() {
   const name = skCleanText(document.getElementById('group-name').value.trim());
   if (!name) { showToast('Enter a group name'); return; }
+  if (groups.some(g => g.id !== editingGroupId && g.name.trim().toLowerCase() === name.toLowerCase())) { showToast(`You already have a group called "${name}"`); return; }
   const _wasEditing = !!editingGroupId;
   if (editingGroupId) {
     const g = groups.find(x => x.id === editingGroupId);
@@ -3651,6 +3687,16 @@ function dateStr(d) {
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
 function todayStr() { return dateStr(new Date()); }
+// "9 months" under age 2, otherwise "Age 7"
+function ageLabel(bdayStr) {
+  const f = new Date(), bd = parseLocalDate(bdayStr);
+  const y = ageYears(bdayStr);
+  if (y >= 2) return 'Age ' + y;
+  let m = (f.getFullYear() - bd.getFullYear()) * 12 + f.getMonth() - bd.getMonth();
+  if (f.getDate() < bd.getDate()) m--;
+  if (m < 1) return 'Newborn';
+  return m + (m === 1 ? ' month' : ' months');
+}
 function ageYears(bdayStr, from) {
   const f = from || new Date(), bd = parseLocalDate(bdayStr);
   let a = f.getFullYear() - bd.getFullYear();
@@ -3688,7 +3734,7 @@ function generateSizeCard(p) {
   let bdayLine = '';
   if (p.birthday) {
     const age = ageYears(p.birthday);
-    if (age>=0&&age<120) bdayLine = `<p style="color:#8c8c96;font-size:13px;margin:0 0 20px;">Age ${age}</p>`;
+    if (age>=0&&age<120) bdayLine = `<p style="color:#8c8c96;font-size:13px;margin:0 0 20px;">${ageLabel(p.birthday)}</p>`;
   }
 
   const sizesHTML = sizeFields.map(f =>
@@ -4160,7 +4206,7 @@ function openCopySizesModal() {
       <div class="card" style="margin-bottom:6px;" onclick="copySizesTo('${src.id}','${p.id}')">
         <div class="av ${p.avClass}" style="width:36px;height:36px;font-size:16px;border-radius:10px;">${p.av}</div>
         <div style="flex:1;">
-          <div style="font-size:14px;font-weight:700;color:var(--off);">${p.name}</div>
+          <div style="font-size:14px;font-weight:700;color:var(--off);overflow-wrap:anywhere;">${p.name}</div>
           <div style="font-size:11px;font-family:var(--fm);color:var(--muted);">${p.rel||''}${p.shirt?' · Shirt '+p.shirt:''}</div>
         </div>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--steelL)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
@@ -4195,7 +4241,7 @@ function renderVault() {
        </div>`
     : hidden.map(p => `<div class="card" onclick="currentPersonId='${p.id}';nav('profile')">
         <div class="av ${p.avClass}">${p.av}</div>
-        <div style="flex:1;"><div style="font-size:15px;font-weight:700;color:var(--off);">${p.name}</div><div style="font-size:11px;font-family:var(--fm);color:var(--muted);">${p.rel||''}</div></div>
+        <div style="flex:1;min-width:0;"><div style="font-size:15px;font-weight:700;color:var(--off);overflow-wrap:anywhere;">${p.name}</div><div style="font-size:11px;font-family:var(--fm);color:var(--muted);">${p.rel||''}</div></div>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--bg4)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
       </div>`).join('');
 }
@@ -4344,6 +4390,17 @@ function renderAlerts() {
   const today = new Date();
   const month = today.getMonth(); // 0=Jan
 
+  const _untrackedKids = people.filter(p => !p.vault && s.growth && p.rel === 'Kid' && !(p.growth || []).length);
+  if (_untrackedKids.length > 1) {
+    const names = _untrackedKids.map(p => p.name);
+    alerts.push({
+      icon: '📈',
+      title: `Start tracking growth for ${_untrackedKids.length} kids`,
+      sub: (names.length > 3 ? names.slice(0, 3).join(', ') + ` + ${names.length - 3} more` : names.join(', ')) + ' · Log sizes over time to see trends',
+      action: () => { currentPersonId = _untrackedKids[0].id; nav('profile'); },
+      color: 'var(--green)'
+    });
+  }
   people.filter(p => !p.vault).forEach(p => {
 
     // ── Birthday alerts ──
@@ -4376,7 +4433,7 @@ function renderAlerts() {
     if (s.growth && p.rel === 'Kid') {
       const lastEntry = (p.growth || [])[0];
       if (!lastEntry) {
-        alerts.push({
+        if (_untrackedKids.length === 1) alerts.push({
           icon: '📈',
           title: `Start tracking ${p.name}'s growth`,
           sub: 'Log sizes over time to see growth trends',
@@ -4607,7 +4664,7 @@ function renderGrowth(p) {
     const xLabels = entries.map((e,i) => {
       if (i % labelStep !== 0 && i !== entries.length-1) return '';
       const dt = e.date ? parseLocalDate(e.date) : null;
-      return dt ? `<text x="${xOf(i)}" y="${H-PAD.b+12}" text-anchor="middle" font-size="8" fill="var(--muted)" font-family="var(--fm)">${dt.toLocaleDateString('en-US',{month:'short',year:'2-digit'})}</text>` : '';
+      return dt ? `<text x="${xOf(i)}" y="${H-PAD.b+12}" text-anchor="middle" font-size="8" fill="var(--muted)" font-family="var(--fm)">${dt.toLocaleDateString('en-US',{month:'short'})} '${String(dt.getFullYear()).slice(2)}</text>` : '';
     }).join('');
 
     const seriesSVG = activeSeries.map((s,si) => {
@@ -4641,7 +4698,7 @@ function renderGrowth(p) {
   // ── Entry list below chart ──
   const entryList = [...entries].reverse().map(e => `
     <div class="growth-row">
-      <div class="growth-date">${e.date ? parseLocalDate(e.date).toLocaleDateString('en-US',{month:'short',year:'2-digit'}) : '—'}</div>
+      <div class="growth-date">${e.date ? parseLocalDate(e.date).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}) : '—'}</div>
       <div style="flex:1;display:flex;gap:6px;flex-wrap:wrap;">
         ${e.shirt ? `<span class="tag tag-go">Shirt ${e.shirt}</span>` : ''}
         ${e.pants ? `<span class="tag tag-go">Pants ${e.pants}</span>` : ''}
@@ -4688,13 +4745,17 @@ function saveGrowthEntry() {
     date: document.getElementById('gr-date').value || todayStr(),
   };
   if (!entry.shirt && !entry.pants && !entry.shoes) { showToast('Enter at least one size'); return; }
-  p.growth.unshift(entry);
+  const _isNewest = p.growth.every(g => !g.date || g.date <= entry.date);
+  p.growth.push(entry);
+  p.growth.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  let _updated = false;
+  if (_isNewest) ['shirt','pants','shoes'].forEach(k => { if (entry[k] && p[k] !== entry[k]) { p[k] = entry[k]; _updated = true; } });
   saveData();
   ['gr-shirt','gr-pants','gr-shoes','gr-date','gr-occasion-custom'].forEach(id => { const el = document.getElementById(id); if(el) el.value=''; });
   document.querySelectorAll('#gr-occasion-chips .fitdna-chip').forEach(c=>c.classList.remove('on'));
   closeModal('modal-growth');
-  renderGrowth(p);
-  showToast('Growth entry saved');
+  if (_updated && currentScreen === 'profile') renderProfile(); else renderGrowth(p);
+  showToast(_updated ? 'Saved — current sizes updated' : 'Growth entry saved');
 }
 
 // ══════════════════════════════════════════════════
@@ -4989,12 +5050,15 @@ function runSizeSearch(q) {
         sizeHit(p.shoes) && `Shoe ${p.shoes}`,
         sizeHit(p.hoodie) && `Hoodie ${p.hoodie}`,
         sizeHit(p.hat) && `Hat ${p.hat}`,
+        sizeHit(p.petSizes?.collar) && `Collar ${p.petSizes.collar}`,
+        sizeHit(p.petSizes?.harness) && `Harness ${p.petSizes.harness}`,
+        sizeHit(p.petSizes?.sweater) && `Sweater ${p.petSizes.sweater}`,
         (p.favBrands||[]).some(wordHit) && `Fav brand`,
       ].filter(Boolean);
       return `<div class="card" onclick="currentPersonId='${p.id}';nav('profile')">
         <div class="av ${p.avClass}">${p.av}</div>
         <div style="flex:1;min-width:0;">
-          <div style="font-size:15px;font-weight:700;color:var(--off);">${p.name}</div>
+          <div style="font-size:15px;font-weight:700;color:var(--off);overflow-wrap:anywhere;">${p.name}</div>
           <div style="font-size:11px;font-family:var(--fm);color:var(--muted);margin-top:2px;">${p.rel||''}</div>
           ${hits.length ? `<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">${hits.map(h=>`<span class="tag tag-go">${h}</span>`).join('')}</div>` : ''}
         </div>
@@ -5141,7 +5205,8 @@ async function exportData() {
     const photoData = await Promise.all(p.photos.map(id => idbGet(id).catch(() => null)));
     return {...p, photoData: photoData.filter(Boolean), photos: p.photos};
   }));
-  const data = { version: 1, exported: new Date().toISOString(), people: exportPeople, groups };
+  const data = { version: 1, exported: new Date().toISOString(), people: exportPeople, groups,
+    settings: { theme: currentTheme, currentFontPair, reminderSettings: { ...reminderSettings } } };
   const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -5193,9 +5258,11 @@ async function _doImport(data) {
   }
   const existingGroupIds = new Set(groups.map(g => g.id));
   (Array.isArray(data.groups) ? data.groups : []).forEach(g => { if (g && g.id && !existingGroupIds.has(g.id)) groups.push(g); });
-  if (data.reminderSettings) {
-    Object.assign(reminderSettings, data.reminderSettings);
-  }
+  const _set = (data.settings && typeof data.settings === 'object') ? data.settings : {};
+  const _rs = _set.reminderSettings || data.reminderSettings;
+  if (_rs && typeof _rs === 'object') Object.assign(reminderSettings, _rs);
+  if (typeof _set.theme === 'string' && THEMES.some(t => t.id === _set.theme)) applyTheme(_set.theme);
+  if (typeof _set.currentFontPair === 'string' && FONT_PAIRS.some(fp => fp.id === _set.currentFontPair)) applyFontPair(_set.currentFontPair);
   saveData();
   renderHome();
   showToast(_added ? `Imported ${_added} new profile${_added===1?'':'s'}` : 'Nothing new — everyone in that backup is already here');
@@ -5904,7 +5971,7 @@ function renderShoppingList() {
     });
 
     // Incomplete sizes
-    ['shirt','pants','shoes','hoodie'].forEach(f => {
+    if (!p.isPet && p.rel !== 'Pet') ['shirt','pants','shoes','hoodie'].forEach(f => {
       if (!p[f]) items.push({ type:'missing', label:`${f.charAt(0).toUpperCase()+f.slice(1)} size unknown`, note:'', pid:p.id });
     });
 
@@ -5924,7 +5991,7 @@ function renderShoppingList() {
     <div style="margin-bottom:18px;">
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
         <div class="av ${p.avClass}" style="width:28px;height:28px;font-size:12px;">${p.av}</div>
-        <div style="font-size:13px;font-weight:700;color:var(--off);">${p.name}</div>
+        <div style="font-size:13px;font-weight:700;color:var(--off);overflow-wrap:anywhere;">${p.name}</div>
       </div>
       ${items.map((item,i) => `
         <div style="display:flex;align-items:center;gap:10px;padding:10px 12px;
@@ -6069,7 +6136,7 @@ function renderMemoryTimeline() {
         <div class="av ${p.avClass}" style="width:44px;height:44px;font-size:20px;">${p.av}</div>
         <div>
           <div style="font-size:18px;font-weight:800;color:var(--off);letter-spacing:-0.3px;">${p.name}</div>
-          <div style="font-size:12px;font-family:var(--fm);color:var(--muted);">Age ${age} · ${entries.length} size check-in${entries.length!==1?'s':''}</div>
+          <div style="font-size:12px;font-family:var(--fm);color:var(--muted);">${ageLabel(p.birthday)} · ${entries.length} size check-in${entries.length!==1?'s':''}</div>
         </div>
       </div>`;
     }
@@ -6178,6 +6245,7 @@ function gfdSaveNotes() {
   p.giftNotes.clues = document.getElementById('gfd-notes-clues')?.value.trim() || '';
   saveData(); haptic('light'); showToast('Gift notes saved');
   renderGiftDetail();
+  gfdCancelNotes();
 }
 
 // ══════════════════════════════════════════════════
@@ -6213,6 +6281,7 @@ function gfdSavePrefs() {
   p.hobbies   = (document.getElementById('gfd-pref-hobbies')?.value || '').split(',').map(s=>s.trim()).filter(Boolean);
   saveData(); haptic('light'); showToast('Preferences saved');
   renderGiftDetail();
+  gfdCancelPrefs();
 }
 
 // ══════════════════════════════════════════════════

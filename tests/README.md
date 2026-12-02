@@ -9,6 +9,13 @@ add/done/remove, shopping list copy (incl. empty), Copy Sizes To, share card + v
 round trip, theme switch, every modal opens/closes (incl. Escape), delete asks first, long names (cap,
 nothing wider than the screen, nothing chopped), emoji + right-to-left names, screen slide-in speed,
 and saved data matching what's on screen.
+Added 2026-12-02: gift notes + preferences stay visible after Save, code typed in gift notes/wishlist never runs,
+no pet "size unknown" lines in the shopping list, growth updates current sizes (older entries don't) with
+readable dates, babies shown in months, "1 member", duplicate group names blocked, New Group after a cancelled
+Rename, 1800 birthdays blocked, duplicate-name heads-up, pet sizes in "Who wears?", one combined growth alert,
+settings in backups, Enter moves to the next field, a visible × on every pop-up, new person visible when a
+group filter is on, laptop/landscape windows (1280×700, 844×390) fit, page structure (pop-ups not inside the
+tab bar), and everything saved afterwards.
 
 Run from the repo root:
 
