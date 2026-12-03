@@ -430,6 +430,141 @@ async () => {
   const st2 = stored();
   ok('persist.after_day3_features', JSON.stringify(st2.people.map(p => [p.id, p.shirt, p.giftNotes?.wants || '', (p.growth || []).length])) === JSON.stringify(people.map(p => [p.id, p.shirt, p.giftNotes?.wants || '', (p.growth || []).length])) && st2.groups.length === groups.length, `${st2.people.length}/${people.length}`);
 
+  // ---------- 12d. Day 4 checks (2026-12-03) ----------
+  // Reminder switches: the switch you just flipped is what gets saved (and survives reload)
+  nav('settings'); await sleep(300);
+  const remStale = document.getElementById('rem-stale'); const wasOn = remStale?.classList.contains('on');
+  toggleSetting('rem-stale'); await sleep(100);
+  const remSaved = stored().reminderSettings || {};
+  ok('settings.reminder_toggle_saved', remStale && remSaved.stale === !wasOn && reminderSettings.stale === !wasOn, `switch was ${wasOn}, saved stale=${remSaved.stale}, in memory ${reminderSettings.stale}`);
+  toggleSetting('rem-stale'); await sleep(80);
+  const daysSel = document.getElementById('rem-bday-days');
+  const pickDays = daysSel ? [...daysSel.options].map(o => o.value).find(v => v !== String(reminderSettings.bdayDays)) : null;
+  if (daysSel && pickDays) { daysSel.value = pickDays; daysSel.dispatchEvent(new Event('change', { bubbles: true })); await sleep(100); }
+  ok('settings.bday_days_saved', !!pickDays && String(stored().reminderSettings?.bdayDays) === pickDays, `picked ${pickDays}, saved ${stored().reminderSettings?.bdayDays}`);
+  // Hand-me-downs: mom of 5 can choose WHICH kid gets Liam's shirt (not always the first one)
+  const liam4 = P('Liam'), olivia = P('Olivia'), noah = P('Baby Noah');
+  const noahShirtBefore = noah.shirt, oliviaShirtBefore = olivia.shirt;
+  openHandMeDown(liam4.id, 'shirt', '8'); await sleep(150);
+  openHmdPass(); await sleep(200);
+  const pickEls = [...document.querySelectorAll('.modal-overlay.show [onclick*="resolveHandMeDown(\'pass:"]')].filter(vis);
+  const pickNames = pickEls.map(e => e.textContent.trim());
+  const noahPick = pickEls.find(e => e.getAttribute('onclick').includes(noah.id));
+  if (noahPick) { noahPick.click(); await sleep(300); }
+  const noahSaved = (stored().people || []).find(p => p.id === noah.id) || {};
+  ok('handmedown.pass_to_chosen_kid', !!noahPick && noah.shirt === '8' && noahSaved.shirt === '8' && olivia.shirt === oliviaShirtBefore && !pickNames.some(n => /Max|Whiskers|Mittens/.test(n)) && !document.querySelector('.modal-overlay.show'), `choices: ${pickNames.join(',').slice(0, 120)} | Noah ${noahShirtBefore}→${noah.shirt}, Olivia ${oliviaShirtBefore}→${olivia.shirt}`);
+  document.querySelectorAll('.modal-overlay.show').forEach(m => closeModal(m.id)); try { closeConfirm(); } catch (e) {}
+  noah.shirt = noahShirtBefore; saveData();
+  openHandMeDown(liam4.id, 'pants', '8'); await sleep(120);
+  document.querySelector('#modal-handmedown [onclick="resolveHandMeDown(\'donate\')"]')?.click(); await sleep(250);
+  const hmdSaved = ((stored().people || []).find(p => p.id === liam4.id)?.handMeDowns || []);
+  ok('handmedown.donate_logged', hmdSaved.some(h => h.action === 'donate' && h.field === 'pants') && /donation/i.test(toastText()) && !document.getElementById('modal-handmedown').classList.contains('show'), JSON.stringify(hmdSaved).slice(0, 120) + ' ' + toastText());
+  // Purchase log → shows on profile + history; fit feedback saved, shown, and not wiped when you open Rate again
+  currentPersonId = mason.id; nav('profile'); await sleep(250);
+  openModal('modal-purchase'); await sleep(100);
+  setv('pur-item', 'Nike Dri-FIT Tee'); setv('pur-size', 'Youth L'); setv('pur-fit', 'Runs small');
+  document.querySelector('#modal-purchase button[onclick="savePurchase()"]')?.click(); await sleep(300);
+  const mh = (stored().people || []).find(p => p.id === mason.id)?.history || [];
+  const pfHist = document.getElementById('pf-history')?.innerText || '';
+  nav('history'); await sleep(250);
+  const histTxt = document.getElementById('history-list')?.innerText || '';
+  ok('purchase.logged_shown_saved', mh[0]?.item === 'Nike Dri-FIT Tee' && mh[0]?.size === 'Youth L' && mh[0]?.fit === 'Runs small' && /Nike Dri-FIT Tee/.test(pfHist) && /Nike Dri-FIT Tee/.test(histTxt), `saved:${JSON.stringify(mh[0] || null).slice(0, 90)} profile:${/Nike/.test(pfHist)} history:${/Nike/.test(histTxt)}`);
+  nav('profile'); await sleep(250);
+  openFitFeedback(0); await sleep(150); setFfStar(4);
+  [...document.querySelectorAll('#modal-fitfb .ff-btn')].find(b => b.textContent.trim() === 'Too slim')?.click();
+  setv('fitfb-note', 'Tight in the shoulders'); saveFitFeedback(); await sleep(300);
+  const mh2 = (stored().people || []).find(p => p.id === mason.id)?.history?.[0] || {};
+  const pfHist2 = document.getElementById('pf-history')?.innerText || '';
+  nav('history'); await sleep(250); const histTxt2 = document.getElementById('history-list')?.innerText || '';
+  ok('fitfeedback.saved_and_shown', mh2.stars === 4 && (mh2.fitTags || []).includes('Too slim') && mh2.ffNote === 'Tight in the shoulders' && /⭐⭐⭐⭐/.test(pfHist2) && /Too slim/.test(pfHist2 + histTxt2) && /⭐⭐⭐⭐/.test(histTxt2), `saved:${JSON.stringify(mh2).slice(0, 120)} | profile:${pfHist2.replace(/\s+/g, ' ').slice(0, 80)} | history:${histTxt2.replace(/\s+/g, ' ').slice(0, 80)}`);
+  nav('profile'); await sleep(250);
+  openFitFeedback(0); await sleep(150);
+  const starsShown = document.querySelectorAll('#modal-fitfb .ff-star.on').length, tagShown = [...document.querySelectorAll('#modal-fitfb .ff-btn.on')].map(b => b.textContent.trim()).join(','), noteShown = document.getElementById('fitfb-note')?.value;
+  saveFitFeedback(); await sleep(250);
+  const mh3 = (stored().people || []).find(p => p.id === mason.id)?.history?.[0] || {};
+  ok('fitfeedback.reopen_keeps_rating', starsShown === 4 && /Too slim/.test(tagShown) && noteShown === 'Tight in the shoulders' && mh3.stars === 4 && (mh3.fitTags || []).includes('Too slim'), `reopened: ${starsShown} stars, tags "${tagShown}", note "${noteShown}" → saved stars ${mh3.stars}`);
+  // Delete a group asks first; people stay, nobody keeps the old group
+  nav('groups'); await sleep(200);
+  const bc = groups.find(g => g.name === 'Book Club'); const pplBefore = people.length;
+  if (bc) { P('Neighbor Sam').groupIds = [...(P('Neighbor Sam').groupIds || []), bc.id]; saveData(); }
+  deleteGroup(bc?.id); await sleep(200);
+  const gAsk = document.getElementById('modal-confirm').classList.contains('show'), gStill = groups.some(g => g.id === bc?.id);
+  if (gAsk) { closeConfirm(true); await sleep(300); }
+  ok('groups.delete_confirms_first', !!bc && gAsk && gStill && !groups.some(g => g.id === bc.id) && people.length === pplBefore && !people.some(p => (p.groupIds || []).includes(bc.id)) && !(stored().groups || []).some(g => g.id === bc.id) && !/Book Club/.test(document.getElementById('groups-list')?.innerText || ''), `ask:${gAsk} stillBefore:${gStill} people ${pplBefore}→${people.length}`);
+  // Editing a person changes only what you changed (wishlist, growth, groups, purchases kept; no duplicate)
+  const em = P('Emma'); const emBefore = JSON.stringify({ g: em.groupIds, gr: (em.growth || []).length, b: em.birthday, w: (em.wishlist || []).length });
+  const cnt = people.length;
+  currentPersonId = em.id; nav('profile'); await sleep(250);
+  [...document.querySelectorAll('#screen-profile button')].find(b => b.textContent.trim() === 'Edit')?.click(); await sleep(350);
+  setv('add-shoes', '13C');
+  [...document.querySelectorAll('#screen-add button')].find(b => b.textContent.trim() === 'Save')?.click(); await sleep(400);
+  const em2 = P('Emma'); const emSaved2 = (stored().people || []).find(p => p.id === em.id) || {};
+  ok('person.edit_keeps_everything', people.length === cnt && people.filter(p => p.name === 'Emma').length === 1 && em2.shoes === '13C' && emSaved2.shoes === '13C' && JSON.stringify({ g: em2.groupIds, gr: (em2.growth || []).length, b: em2.birthday, w: (em2.wishlist || []).length }) === emBefore, `count ${cnt}→${people.length} shoes ${em2.shoes} before ${emBefore} after ${JSON.stringify({ g: em2.groupIds, gr: (em2.growth || []).length, b: em2.birthday, w: (em2.wishlist || []).length })}`);
+  // Very long text in every free-text field fits on screen (wishlist, store, purchase, gift notes, measurements, brand fit)
+  const LONG = 'Supercalifragilisticexpialidocious'.repeat(8);
+  const ol = P('Olivia'); currentPersonId = ol.id; nav('profile'); await sleep(200);
+  openModal('modal-wish'); setv('wish-item', LONG); setv('wish-store', LONG); setv('wish-price', '$' + '9'.repeat(40)); saveWish(); await sleep(200);
+  openModal('modal-purchase'); setv('pur-item', LONG); setv('pur-size', LONG); savePurchase(); await sleep(200);
+  openModal('modal-meas'); setv('meas-chest', LONG); saveMeasurements(); await sleep(200);
+  nav('gift-detail'); await sleep(250); gfdToggleNotesEdit(); await sleep(60); setv('gfd-notes-wants', LONG); setv('gfd-notes-likes', LONG); gfdSaveNotes(); await sleep(200);
+  const wide2 = [];
+  for (const [scr] of [['profile'], ['gift-detail'], ['shopping-list'], ['history'], ['family']]) {
+    currentPersonId = ol.id; nav(scr); await sleep(450);
+    const root = document.getElementById('screen-' + scr);
+    const w = [...root.querySelectorAll('*')].filter(e => { if (!vis(e)) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.right > innerWidth + 2 && !e.closest('[style*=overflow-x],[class*=scroll],[class*=chips],.filter-row'); });
+    if (w.length) wide2.push(scr + ':' + (w[0].className || w[0].tagName) + '(' + Math.round(w[0].getBoundingClientRect().right) + ')');
+  }
+  ok('layout.long_text_every_field_fits', wide2.length === 0, wide2.join(' ; '));
+  ol.wishlist = (ol.wishlist || []).filter(w => w.item !== LONG); ol.history = (ol.history || []).filter(h => h.item !== LONG); ol.measurements = {}; ol.giftNotes = {}; saveData();
+  // Helper: open the app in a hidden frame of a given size (shares this page's saved data)
+  const openFrame = async (w, h) => {
+    const f = document.createElement('iframe'); f.style.cssText = `position:fixed;left:0;top:0;width:${w}px;height:${h}px;border:0;visibility:hidden;`;
+    f.src = location.href; document.body.appendChild(f); await new Promise(r => { f.onload = r; setTimeout(r, 4000); }); await sleep(900); return f;
+  };
+  // Reload: every feature comes back exactly (people, groups, wishlist, growth, purchases + ratings, hand-me-downs, gift notes, settings, theme)
+  applyTheme('rose'); saveData();
+  const fingerprint = (ppl, grps, rs, th) => JSON.stringify({ ppl: ppl.map(p => [p.id, p.name, p.shirt, p.pants, p.shoes, p.birthday || '', (p.groupIds || []).join(), (p.wishlist || []).map(w => w.item + w.done).join(), (p.growth || []).length, (p.history || []).map(x => x.item + (x.stars || 0)).join(), (p.handMeDowns || []).length, JSON.stringify(p.giftNotes || {}), JSON.stringify(p.petSizes || {}), !!p.vault, !!p.isSelf]), grps: grps.map(g => g.id + g.name), rs, th });
+  const fr = await openFrame(375, 812);
+  let reloadRes = 'frame failed';
+  try { const fw = fr.contentWindow; reloadRes = fingerprint(fw.eval('people'), fw.eval('groups'), fw.eval('JSON.stringify(reminderSettings)'), fw.eval('currentTheme')) === fingerprint(people, groups, JSON.stringify(reminderSettings), currentTheme) ? true : `people ${fw.eval('people.length')}/${people.length}, theme ${fw.eval('currentTheme')}/${currentTheme}, rs ${fw.eval('JSON.stringify(reminderSettings)')} vs ${JSON.stringify(reminderSettings)}`; } catch (e) { reloadRes = e.message; }
+  fr.remove(); applyTheme('charcoal'); saveData();
+  ok('persist.reload_every_feature', reloadRes === true, reloadRes);
+  // Small phone (320px wide): nothing wider than the screen on the main screens
+  const f320 = await openFrame(320, 640); const w320 = [];
+  try {
+    const fw = f320.contentWindow, fd = f320.contentDocument;
+    for (const [scr, pid] of [['home'], ['profile', mason.id], ['profile', P('Max').id], ['groups'], ['gift-list'], ['gift-detail', mason.id], ['settings'], ['family'], ['shopping-list'], ['alerts'], ['size-search'], ['add']]) {
+      fw.eval(`${pid ? `currentPersonId=${JSON.stringify(pid)};` : ''}nav(${JSON.stringify(scr)})`); await sleep(450);
+      const root = fd.getElementById('screen-' + scr); if (!root) continue;
+      const bad = [...root.querySelectorAll('*')].filter(e => { if (e.offsetParent === null) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.right > 322 && !e.closest('[style*=overflow-x],[class*=scroll],[class*=chips],.filter-row'); });
+      if (bad.length) w320.push(scr + ':' + (bad[0].id || bad[0].className || bad[0].tagName).toString().slice(0, 30) + '(' + Math.round(bad[0].getBoundingClientRect().right) + ')');
+    }
+  } catch (e) { w320.push('error ' + e.message); }
+  f320.remove();
+  ok('layout.320px_no_overflow', w320.length === 0, w320.join(' ; '));
+  // First-time user who skips everything: empty screens explain themselves, nothing breaks, Skip sticks after reload
+  const SKKEY = 'sizekeeper_v1', keep = localStorage.getItem(SKKEY);
+  localStorage.removeItem(SKKEY);
+  let emptyRes = [];
+  try {
+    const fe = await openFrame(375, 812); const fw = fe.contentWindow, fd = fe.contentDocument;
+    const onOnboard = vis(fd.getElementById('screen-onboard')) || fd.getElementById('screen-onboard')?.classList.contains('active');
+    const skip = [...fd.querySelectorAll('#screen-onboard button')].find(b => b.textContent.trim() === 'Skip'); skip ? skip.click() : emptyRes.push('no Skip on intro'); await sleep(500);
+    const later = [...fd.querySelectorAll('[onclick]')].find(e => e.textContent.trim() === 'Skip for now' && e.offsetParent !== null); later ? later.click() : emptyRes.push('no "Skip for now"'); await sleep(400);
+    if (!onOnboard) emptyRes.push('intro not shown first');
+    for (const [scr, want] of [['home', /add your first/i], ['groups', /no groups/i], ['gift-list', /no people/i], ['family', /no family/i], ['shopping-list', /caught up|nothing|empty/i], ['alerts', /all clear|no alerts/i], ['vault', /empty/i], ['size-search', /./]]) {
+      fw.eval(`nav(${JSON.stringify(scr)})`); await sleep(250);
+      const t = fd.getElementById('screen-' + scr)?.innerText || '';
+      if (!want.test(t)) emptyRes.push(`${scr}: "${t.replace(/\s+/g, ' ').slice(0, 50)}"`);
+    }
+    const ferrs = (fw.__errs || []).slice(); if (ferrs.length) emptyRes.push('errors: ' + ferrs.join('|').slice(0, 80));
+    const savedEmpty = JSON.parse(localStorage.getItem(SKKEY) || '{}');
+    if (savedEmpty.onboardDone !== true) emptyRes.push('Skip not saved');
+    fe.remove();
+  } catch (e) { emptyRes.push('error ' + e.message); }
+  if (keep) localStorage.setItem(SKKEY, keep); saveData();
+  ok('empty.first_timer_skips_everything', emptyRes.length === 0, emptyRes.join(' ; '));
+
   // ---------- 13. Bulk load / speed ----------
   const t0 = performance.now(); for (let i = 0; i < 3; i++) renderHome(); const ms = Math.round((performance.now() - t0) / 3);
   ok('speed.home_render_under_100ms', ms < 100, ms + ' ms for ' + people.length + ' people');

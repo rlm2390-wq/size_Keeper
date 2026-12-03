@@ -16,6 +16,11 @@ Rename, 1800 birthdays blocked, duplicate-name heads-up, pet sizes in "Who wears
 settings in backups, Enter moves to the next field, a visible × on every pop-up, new person visible when a
 group filter is on, laptop/landscape windows (1280×700, 844×390) fit, page structure (pop-ups not inside the
 tab bar), and everything saved afterwards.
+Added 2026-12-03: reminder switches and "days in advance" saved as set, hand-me-downs passed to the kid you pick
+(not always the first) and donate logged, purchase log on profile + history, fit feedback (stars, tags, note) saved,
+shown and kept when Rate is reopened, delete group asks first, editing a person keeps wishlist/growth/groups,
+very long text in every free-text field fits, a real reload brings back every feature, a full 320px small-phone pass,
+and a first-time user who skips everything gets helpful empty screens with no errors.
 
 Run from the repo root:
 

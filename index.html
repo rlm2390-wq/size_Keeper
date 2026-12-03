@@ -717,7 +717,8 @@ body.theme-ice{--bg:#0e1418;--bg2:#141c24;--bg3:#1c2830;--bg4:#28363e;--off:#e8f
       <div class="modal-title">♻️ Hand-Me-Down</div>
       <div class="modal-sub" id="hmd-sub">What would you like to do with this item?</div>
       <div id="hmd-item-desc" style="background:var(--bg3);border-radius:var(--rsm);padding:12px;margin-bottom:16px;font-size:13px;font-family:var(--fm);color:var(--off);"></div>
-      <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:8px;">
+      <div id="hmd-pass-list" style="display:none;flex-direction:column;gap:8px;margin-bottom:8px;"></div>
+      <div id="hmd-options" style="display:flex;flex-direction:column;gap:8px;margin-bottom:8px;">
         <div class="set-row" onclick="resolveHandMeDown('keep')" style="cursor:pointer;">
           <div class="set-ic" style="background:rgba(39,199,110,0.15);">✅</div>
           <div><div class="set-lbl">Keep it</div><div class="set-sub">Store for later or current use</div></div>
@@ -2713,7 +2714,7 @@ function renderProfile() {
   // History
   const hist = document.getElementById('pf-history');
   hist.innerHTML = (p.history||[]).length
-    ? p.history.slice(0,3).map((h,i) => `<div class="outfit-row"><div style="flex:1;"><div class="outfit-item">${h.item}</div><div class="outfit-meta">${h.size} · ${h.fit} · ${h.date}${h.stars?' · '+('⭐'.repeat(h.stars)):''}</div></div><span style="font-size:11px;font-family:var(--fm);color:var(--steelL);cursor:pointer;" onclick="openFitFeedback(${i})">Rate</span></div>`).join('')
+    ? p.history.slice(0,3).map((h,i) => `<div class="outfit-row"><div style="flex:1;"><div class="outfit-item">${h.item}</div><div class="outfit-meta">${h.size} · ${h.fit} · ${h.date}${h.stars?' · '+('⭐'.repeat(h.stars)):''}</div>${(h.fitTags||[]).length||h.ffNote?`<div class="outfit-meta" style="overflow-wrap:anywhere;">${escHTML([(h.fitTags||[]).join(', '), h.ffNote||''].filter(Boolean).join(' — '))}</div>`:''}</div><span style="font-size:11px;font-family:var(--fm);color:var(--steelL);cursor:pointer;" onclick="openFitFeedback(${i})">Rate</span></div>`).join('')
     : '<div style="font-size:13px;font-family:var(--fm);color:var(--muted);">No purchases logged.</div>';
 
   // Populate fav brands modal picker
@@ -4509,7 +4510,7 @@ function renderHistory() {
   const hist = p.history || [];
   if (!hist.length) { wrap.innerHTML = '<div style="font-size:13px;font-family:var(--fm);color:var(--muted);">No purchase history yet.</div>'; return; }
   wrap.innerHTML = hist.map(h =>
-    `<div class="hist-item"><div class="hist-dot"></div><div><div class="hist-label">${h.item} — ${h.size}</div><div class="hist-date">${h.fit} · ${h.date}</div></div></div>`
+    `<div class="hist-item"><div class="hist-dot"></div><div><div class="hist-label" style="overflow-wrap:anywhere;">${h.item} — ${h.size}</div><div class="hist-date">${h.fit} · ${h.date}${h.stars ? ' · ' + '⭐'.repeat(h.stars) : ''}</div>${(h.fitTags||[]).length || h.ffNote ? `<div class="hist-date" style="overflow-wrap:anywhere;">${escHTML([(h.fitTags||[]).join(', '), h.ffNote||''].filter(Boolean).join(' — '))}</div>` : ''}</div></div>`
   ).join('');
 }
 
@@ -4524,7 +4525,7 @@ function renderShop() {
     wrap.innerHTML = `<div style="text-align:center;padding:32px 0;">
       <div style="font-size:32px;margin-bottom:8px;">👗</div>
       <div style="font-size:14px;font-weight:700;color:var(--off);margin-bottom:4px;">No person selected</div>
-      <div style="font-size:12px;font-family:var(--fm);color:var(--muted);margin-bottom:16px);">Open someone's profile first, then tap Shop Mode.</div>
+      <div style="font-size:12px;font-family:var(--fm);color:var(--muted);margin-bottom:16px;">Open someone's profile first, then tap Shop Mode.</div>
       <button class="btn-sec" onclick="nav('home')" style="margin:0 auto;">Go to People</button>
     </div>`;
     return;
@@ -4822,9 +4823,11 @@ function openFitFeedback(idx) {
   const p = people.find(x => x.id === currentPersonId);
   const item = p?.history?.[idx];
   document.getElementById('fitfb-item-name').textContent = item ? `${item.item} · ${item.size}` : 'Rate this item';
-  document.getElementById('fitfb-note').value = '';
-  setFfStar(0);
-  document.querySelectorAll('.ff-btn').forEach(b => b.classList.remove('on'));
+  // Show the rating already given (so opening "Rate" again doesn't wipe it)
+  document.getElementById('fitfb-note').value = item?.ffNote || '';
+  setFfStar(item?.stars || 0);
+  const tags = item?.fitTags || [];
+  document.querySelectorAll('.ff-btn').forEach(b => b.classList.toggle('on', tags.includes(b.textContent.trim())));
   openModal('modal-fitfb');
 }
 
@@ -4840,7 +4843,7 @@ function toggleFfBtn(el) {
 function saveFitFeedback() {
   const p = people.find(x => x.id === currentPersonId);
   if (!p || ffPurchaseIdx === null) return;
-  const fitTags = [...document.querySelectorAll('.ff-btn.on')].map(b => b.textContent);
+  const fitTags = [...document.querySelectorAll('.ff-btn.on')].map(b => b.textContent.trim());
   if (p.history[ffPurchaseIdx]) {
     p.history[ffPurchaseIdx].stars = ffStar;
     p.history[ffPurchaseIdx].fitTags = fitTags;
@@ -5168,8 +5171,6 @@ function toggleSetting(id) {
 }
 
 function saveReminderSettings() {
-  updateBellBadge();
-  saveData();
   const bdayEl = document.getElementById('rem-bday');
   const staleEl = document.getElementById('rem-stale');
   const growthEl = document.getElementById('rem-growth');
@@ -5180,6 +5181,9 @@ function saveReminderSettings() {
   if (growthEl) reminderSettings.growth = growthEl.classList.contains('on');
   if (seasonalEl) reminderSettings.seasonal = seasonalEl.classList.contains('on');
   if (daysEl) reminderSettings.bdayDays = parseInt(daysEl.value) || 14;
+  // Save AFTER reading the switches, so the change you just made is the one kept
+  saveData();
+  updateBellBadge();
 }
 
 function loadReminderSettings() {
@@ -5902,21 +5906,31 @@ function openHandMeDown(personId, field, size) {
   const siblings = people.filter(x => !x.vault && !x.isSelf && x.id !== personId && !x.isPet);
   const passRow = document.getElementById('hmd-pass-row');
   if (passRow) passRow.style.display = siblings.length ? 'flex' : 'none';
+  // Always start on the main choices (not a leftover "pass to who?" list)
+  const opts = document.getElementById('hmd-options'), list = document.getElementById('hmd-pass-list'), sub = document.getElementById('hmd-sub');
+  if (opts) opts.style.display = 'flex';
+  if (list) { list.style.display = 'none'; list.innerHTML = ''; }
+  if (sub) sub.textContent = 'What would you like to do with this item?';
 
   openModal('modal-handmedown');
 }
 
 function openHmdPass() {
-  const siblings = people.filter(x => !x.vault && !x.isSelf && x.id !== _hmdPersonId && !x.isPet);
-  closeModal('modal-handmedown');
-  // Show a quick picker
-  showConfirm(
-    'Pass to who?',
-    siblings.map((s,i) => `${i+1}. ${s.name}`).join('\n'),
-    siblings[0]?.name || 'Pass',
-    'var(--steel)',
-    () => resolveHandMeDown('pass:' + siblings[0]?.id)
-  );
+  // Let the user choose WHO gets it (kids first), instead of always the first person
+  const siblings = people.filter(x => !x.vault && !x.isSelf && x.id !== _hmdPersonId && !x.isPet && x.rel !== 'Pet')
+    .sort((a, b) => (a.rel === 'Kid' ? 0 : 1) - (b.rel === 'Kid' ? 0 : 1));
+  const opts = document.getElementById('hmd-options'), list = document.getElementById('hmd-pass-list'), sub = document.getElementById('hmd-sub');
+  if (!list || !siblings.length) return;
+  if (sub) sub.textContent = 'Pass to who?';
+  if (opts) opts.style.display = 'none';
+  list.innerHTML = siblings.map(s => {
+    const cur = s[_hmdField];
+    return `<div class="set-row" style="cursor:pointer;" onclick="resolveHandMeDown('pass:${jsAttr(s.id)}')">
+      <div class="av ${escHTML(s.avClass || '')}" style="width:32px;height:32px;font-size:13px;flex-shrink:0;">${escHTML(s.av || '')}</div>
+      <div style="flex:1;min-width:0;"><div class="set-lbl" style="overflow-wrap:anywhere;">${escHTML(s.name)}</div><div class="set-sub">${s.rel ? escHTML(s.rel) + ' · ' : ''}${cur ? 'now ' + escHTML(cur) : 'no size yet'}</div></div>
+    </div>`;
+  }).join('') + `<div class="set-row" style="cursor:pointer;justify-content:center;" onclick="openHandMeDown(_hmdPersonId,_hmdField,_hmdSize)"><div class="set-lbl">← Back</div></div>`;
+  list.style.display = 'flex';
 }
 
 function resolveHandMeDown(action) {
