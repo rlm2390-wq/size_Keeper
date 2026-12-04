@@ -2461,8 +2461,9 @@ document.addEventListener('keydown', function(ev) {
 });
 
 function savePerson() {
-  const name = skCleanText(document.getElementById('add-name').value.trim()).slice(0, 60).trim();
-  if (!name) { showToast('Enter a name'); return; }
+  // Strip hidden text-direction flips and zero-width spaces (keeps the joiners emoji and Persian need)
+  const name = skCleanText(document.getElementById('add-name').value.replace(/[\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF\u00AD]/g, '').trim()).slice(0, 60).trim();
+  if (!name || !name.replace(/[\s\u200C\u200D\u034F\u115F\u1160\u3164\uFFA0]/g, '')) { showToast('Enter a name'); return; }
   const _ageEl = document.getElementById('add-age'), _ageRow = document.getElementById('age-row');
   const _ageUsed = !!(_ageEl && _ageEl.value && _ageRow && _ageRow.style.display !== 'none' && selectedRel !== 'Pet');
   if (_ageUsed) {

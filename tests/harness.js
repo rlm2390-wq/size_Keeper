@@ -618,6 +618,14 @@ async () => {
   currentPersonId = mike.id; nav('what-size'); await sleep(250); setv('ws-brand', CODE); calcWhatSize(); await sleep(250);
   openModal('modal-converter'); setv('conv-input', CODE); runConverter(); await sleep(250); closeModal('modal-converter');
   ok('security.no_code_in_whatsize_converter', !window.__xss3 && !document.querySelector('#ws-result img, #conv-result img'), window.__xss3 ? 'onerror ran' : (document.querySelector('#ws-result img, #conv-result img') ? 'img element created' : ''));
+  // Invisible-character names (#57): zero-width-only name refused; a hidden direction flip is removed, emoji joiners kept
+  {
+    const r1 = await add({ name: '\u200B\u200B\uFEFF', rel: 'Other' }), t1 = r1.toast;
+    const r2 = await add({ name: '\u202Eevil name', rel: 'Friend' }); const flip = people.find(p => /evil name|eman live/.test(p.name));
+    const r3 = await add({ name: 'Fam \u{1F468}\u200D\u{1F469}\u200D\u{1F467}', rel: 'Friend' }); const fam3 = people.find(p => p.name.startsWith('Fam '));
+    ok('input.invisible_name_cleaned', r1.added === 0 && /name/i.test(t1) && !!flip && flip.name === 'evil name' && !!fam3 && fam3.name.includes('\u200D'), `zero-width added:${r1.added} (${t1}); flip saved as ${JSON.stringify(flip && flip.name)}; emoji kept joiner:${!!fam3 && fam3.name.includes('\u200D')}`);
+    people = people.filter(p => p !== flip && p !== fam3); saveData();
+  }
   // Group detail: Remove takes the person out of that group only (person and their other groups stay), saved, list updates
   const gk = groups.find(g => g.name === 'Grandkids'); const ms = P('Mason');
   const otherG = (ms.groupIds || []).filter(id => id !== gk?.id).join();

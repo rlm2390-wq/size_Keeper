@@ -25,7 +25,8 @@ Added 2026-12-04: gift history × removes the gift you tapped (not another), gif
 favorite brands ignore upper/lower-case duplicates and remove cleanly, Brand Fit Map add / re-save updates / × removes,
 outfit anchors add, reopen prefilled, delete the right one, code typed into What-Size or the Size Converter never runs,
 Remove in a group takes the person out of that group only, and a 220-extra-people stress pass (every list under 400 ms,
-the last person still shown, size search finds one in 220, saved data under the storage limit).
+the last person still shown, size search finds one in 220, saved data under the storage limit), and names made only of
+invisible characters refused (hidden text-direction flips removed, emoji joiners kept).
 
 Run from the repo root:
 
