@@ -21,6 +21,11 @@ Added 2026-12-03: reminder switches and "days in advance" saved as set, hand-me-
 shown and kept when Rate is reopened, delete group asks first, editing a person keeps wishlist/growth/groups,
 very long text in every free-text field fits, a real reload brings back every feature, a full 320px small-phone pass,
 and a first-time user who skips everything gets helpful empty screens with no errors.
+Added 2026-12-04: gift history × removes the gift you tapped (not another), gift years must be real (1900 → next year),
+favorite brands ignore upper/lower-case duplicates and remove cleanly, Brand Fit Map add / re-save updates / × removes,
+outfit anchors add, reopen prefilled, delete the right one, code typed into What-Size or the Size Converter never runs,
+Remove in a group takes the person out of that group only, and a 220-extra-people stress pass (every list under 400 ms,
+the last person still shown, size search finds one in 220, saved data under the storage limit).
 
 Run from the repo root:
 

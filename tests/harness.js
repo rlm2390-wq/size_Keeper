@@ -565,9 +565,96 @@ async () => {
   if (keep) localStorage.setItem(SKKEY, keep); saveData();
   ok('empty.first_timer_skips_everything', emptyRes.length === 0, emptyRes.join(' ; '));
 
+  // ---------- Day 5 (2026-12-04): the aunt who buys for everyone + deeper profile tools ----------
+  {
+  // Gift history: log three gifts out of order, remove the newest one shown → that exact gift goes (not another)
+  const dee = P("Aunt Dee O'Brien") || P('Olivia'); currentPersonId = dee.id; nav('gift-detail'); await sleep(250);
+  dee.giftHistory = []; saveData(); renderGiftDetail();
+  for (const [item, year, occ] of [['Pajamas', '2023', 'Xmas'], ['Rain boots', '2025', 'Birthday'], ['Puzzle', '2024', 'Xmas']]) { gfdAddGiftHistory(); setv('gfd-hist-item', item); setv('gfd-hist-year', year); setv('gfd-hist-occasion', occ); gfdSaveGiftHistory(); await sleep(120); }
+  const ghRows = () => [...document.querySelectorAll('#gfd-gift-history > div')].map(r => r.innerText.split('\n')[1] || r.innerText).map(s => s.trim());
+  const firstShown = (document.querySelector('#gfd-gift-history > div')?.innerText || '').split('\n').map(s => s.trim()).filter(Boolean)[1] || '';
+  [...document.querySelectorAll('#gfd-gift-history [onclick^="removeGiftHistoryItem"]')][0]?.click(); await sleep(200);
+  const ghLeft = (P(dee.name).giftHistory || []).map(h => h.item).sort().join(','), ghSaved = ((stored().people || []).find(p => p.id === dee.id)?.giftHistory || []).map(h => h.item).sort().join(',');
+  ok('gift.history_remove_right_item', firstShown === 'Rain boots' && ghLeft === 'Pajamas,Puzzle' && ghSaved === ghLeft && !/Rain boots/.test(document.getElementById('gfd-gift-history')?.innerText || ''), `top row "${firstShown}" removed → left [${ghLeft}] saved [${ghSaved}]`);
+  // Gift history year must be a real year (typo 20255 or 1825 is refused with a message)
+  const ghN = (P(dee.name).giftHistory || []).length;
+  gfdAddGiftHistory(); setv('gfd-hist-item', 'Typo gift'); setv('gfd-hist-year', '20255'); gfdSaveGiftHistory(); await sleep(150);
+  const yrToast = toastText(); const yrBad = (P(dee.name).giftHistory || []).find(h => h.item === 'Typo gift');
+  ok('gift.history_year_sane', !yrBad || (yrBad.year >= 1900 && yrBad.year <= new Date().getFullYear() + 1), yrBad ? `saved year ${yrBad.year}` : `refused: ${yrToast}`);
+  if (yrBad) { P(dee.name).giftHistory = P(dee.name).giftHistory.filter(h => h !== yrBad); saveData(); }
+  gfdCancelGiftHistory();
+  // Favorite brands: "nike" after "Nike" is a duplicate; removing works and is saved
+  dee.favBrands = []; saveData(); renderGiftDetail();
+  for (const b of ['Nike', 'nike ', "Levi's"]) { gfdAddBrand(); setv('gfd-brand-input', b); gfdSaveBrand(); await sleep(120); }
+  const fbAfterAdd = (P(dee.name).favBrands || []).join('|');
+  [...document.querySelectorAll('#gfd-brands [onclick^="removeGiftBrand"]')][0]?.click(); await sleep(150);
+  const fbSaved = ((stored().people || []).find(p => p.id === dee.id)?.favBrands || []).join('|');
+  ok('gift.brands_no_case_duplicates_and_remove', fbAfterAdd === "Nike|Levi's" && fbSaved === "Levi's" && !/Nike/.test(document.getElementById('gfd-brands')?.innerText || ''), `after adds: [${fbAfterAdd}] after remove saved: [${fbSaved}]`);
+  dee.favBrands = []; dee.giftHistory = []; saveData();
+  // Brand Fit Map on an adult profile: add, re-save same brand updates (no duplicate row), × removes, all saved
+  const mike = P('Mike'); currentPersonId = mike.id; nav('profile'); await sleep(250); mike.bfm = []; saveData();
+  openModal('modal-bfm'); setv('bfm-brand', 'Zara'); setv('bfm-tops', 'small'); saveBfm(); await sleep(120);
+  openModal('modal-bfm'); setv('bfm-brand', 'Zara '); setv('bfm-tops', 'true'); setv('bfm-shoes', 'large'); saveBfm(); await sleep(120);
+  openModal('modal-bfm'); setv('bfm-brand', 'Gap'); setv('bfm-tops', ''); setv('bfm-bottoms', 'large'); setv('bfm-shoes', ''); saveBfm(); await sleep(120);
+  const bfmRows = [...document.querySelectorAll('#pf-bfm tr')].slice(1).map(r => r.cells[0]?.textContent.trim());
+  const zara = (mike.bfm || []).filter(r => /^zara$/i.test(r.brand.trim()));
+  const bfmModalClosed = !document.getElementById('modal-bfm').classList.contains('show');
+  [...document.querySelectorAll('#pf-bfm [onclick^="deleteBfmRow"]')].pop()?.click(); await sleep(150);
+  const bfmSaved = ((stored().people || []).find(p => p.id === mike.id)?.bfm || []).map(r => r.brand + ':' + r.tops + '/' + r.bottoms + '/' + r.shoes).join(',');
+  ok('brandfit.add_update_remove', zara.length === 1 && zara[0].tops === 'true' && bfmRows.join() === 'Zara,Gap' && bfmModalClosed && bfmSaved === 'Zara:true//large', `rows [${bfmRows}] zara entries ${zara.length} saved [${bfmSaved}]`);
+  // Outfit anchors: add two, tap one to edit (prefilled), × deletes the right one, saved
+  mike.anchors = []; saveData(); renderAnchors(mike);
+  openAnchorModal('jeans'); setv('anchor-item', "Levi's 501 34x32"); setv('anchor-note', 'Dark wash'); saveAnchor(); await sleep(120);
+  openAnchorModal(null); selectAnchorCat('tee', document.querySelector('#anchor-cat-picker .fitdna-chip')); setv('anchor-item', 'Uniqlo U tee L'); saveAnchor(); await sleep(120);
+  openAnchorModal('jeans'); const preItem = document.getElementById('anchor-item').value, preNote = document.getElementById('anchor-note').value; closeModal('modal-anchor');
+  const anchorDel = [...document.querySelectorAll('#pf-anchors .anchor-row')].findIndex(r => /Uniqlo/.test(r.innerText));
+  [...document.querySelectorAll('#pf-anchors .anchor-row')][anchorDel]?.querySelector('[onclick*=deleteAnchor]')?.click(); await sleep(150);
+  const ancSaved = ((stored().people || []).find(p => p.id === mike.id)?.anchors || []).map(a => a.cat + ':' + a.item).join(',');
+  ok('anchors.add_edit_delete', preItem === "Levi's 501 34x32" && preNote === 'Dark wash' && ancSaved === "jeans:Levi's 501 34x32" && /501/.test(document.getElementById('pf-anchors')?.innerText || '') && !/Uniqlo/.test(document.getElementById('pf-anchors')?.innerText || ''), `prefill "${preItem}"/"${preNote}" saved [${ancSaved}]`);
+  mike.anchors = []; mike.bfm = []; saveData();
+  // Code typed into the What-Size brand box or the Size Converter never runs
+  window.__xss3 = 0;
+  const CODE = '<img src=x onerror="window.__xss3=1">';
+  currentPersonId = mike.id; nav('what-size'); await sleep(250); setv('ws-brand', CODE); calcWhatSize(); await sleep(250);
+  openModal('modal-converter'); setv('conv-input', CODE); runConverter(); await sleep(250); closeModal('modal-converter');
+  ok('security.no_code_in_whatsize_converter', !window.__xss3 && !document.querySelector('#ws-result img, #conv-result img'), window.__xss3 ? 'onerror ran' : (document.querySelector('#ws-result img, #conv-result img') ? 'img element created' : ''));
+  // Group detail: Remove takes the person out of that group only (person and their other groups stay), saved, list updates
+  const gk = groups.find(g => g.name === 'Grandkids'); const ms = P('Mason');
+  const otherG = (ms.groupIds || []).filter(id => id !== gk?.id).join();
+  if (gk) { currentGroupId = gk.id; nav('group-detail'); await sleep(250); }
+  const rmBtn = [...document.querySelectorAll('#gd-list .card')].find(c => /Mason/.test(c.innerText) && /Remove/.test(c.innerText))?.querySelector('[onclick^="removeFromGroup"]');
+  rmBtn?.click(); await sleep(250);
+  const msSaved = (stored().people || []).find(p => p.id === ms.id) || {};
+  const inMembers = [...document.querySelectorAll('#gd-list .card')].some(c => /Mason/.test(c.innerText) && /Remove/.test(c.innerText));
+  ok('groups.remove_member_only_that_group', !!gk && !!rmBtn && !!P('Mason') && !(msSaved.groupIds || []).includes(gk.id) && (msSaved.groupIds || []).filter(id => id !== gk.id).join() === otherG && !inMembers, `btn:${!!rmBtn} saved groups ${(msSaved.groupIds || []).length} still listed:${inMembers}`);
+  if (gk) { ms.groupIds = [...(ms.groupIds || []), gk.id]; saveData(); }
+  }
+
   // ---------- 13. Bulk load / speed ----------
   const t0 = performance.now(); for (let i = 0; i < 3; i++) renderHome(); const ms = Math.round((performance.now() - t0) / 3);
   ok('speed.home_render_under_100ms', ms < 100, ms + ' ms for ' + people.length + ' people');
+  // ---------- Stress: 220 extra people (a big extended family + class list) ----------
+  {
+    const base = JSON.parse(JSON.stringify(P('Mason'))); const realIds = new Set(people.map(p => p.id));
+    for (let i = 0; i < 220; i++) people.push(Object.assign(JSON.parse(JSON.stringify(base)), { id: 'stress_' + i, name: 'Stress Kid ' + i, isSelf: false, wishlist: [{ item: 'Toy ' + i, done: false }], groupIds: [] }));
+    P('Stress Kid 150').shirt = 'XXS Petite'; saveData();
+    const times = {};
+    const timeIt = (k, fn) => { const t = performance.now(); try { fn(); } catch (e) { times[k] = 'ERR ' + e.message; return; } times[k] = Math.round(performance.now() - t); };
+    nav('home'); await sleep(300);
+    timeIt('home', () => renderHome()); timeIt('family', () => renderFamilyDashboard()); timeIt('shopping', () => renderShoppingList()); timeIt('giftlist', () => renderGiftList()); timeIt('alerts', () => renderAlerts());
+    await sleep(200);
+    const homeTxt = document.getElementById('screen-home')?.innerText || '';
+    const lastShown = /Stress Kid 219/.test(homeTxt);
+    nav('size-search'); await sleep(200);
+    const ssIn = document.querySelector('#screen-size-search input'); let ssOk = false;
+    if (ssIn) { ssIn.value = 'XXS Petite'; ssIn.dispatchEvent(new Event('input', { bubbles: true })); await sleep(350); ssOk = /Stress Kid 150/.test(document.getElementById('screen-size-search')?.innerText || ''); }
+    const bytes = (localStorage.getItem('sizekeeper_v1') || '').length;
+    const slow = Object.entries(times).filter(([k, v]) => typeof v !== 'number' || v > 400).map(([k, v]) => k + ':' + v);
+    ok('stress.220_people', slow.length === 0 && lastShown && (stored().people || []).length === people.length && bytes < 4.5e6 && errs.length === 0, `times ${JSON.stringify(times)} lastShown:${lastShown} search:${ssOk} storage ${Math.round(bytes / 1024)}KB errs:${errs.length}`);
+    ok('stress.search_finds_one_of_220', ssOk, ssIn ? '' : 'no search box');
+    people = people.filter(p => realIds.has(p.id)); saveData(); nav('home'); await sleep(200);
+  }
+
 
   // ---------- Early-access signup really sends ----------
   if (typeof submitEarlyAccess === 'function') {

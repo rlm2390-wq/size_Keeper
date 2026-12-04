@@ -2677,7 +2677,7 @@ function renderProfile() {
   // Fav Brands
   const fb = document.getElementById('pf-favbrands');
   fb.innerHTML = (p.favBrands||[]).length
-    ? p.favBrands.map(b => `<span class="fav-chip">${b}</span>`).join('')
+    ? p.favBrands.map(b => `<span class="fav-chip">${escHTML(b)}</span>`).join('')
     : '<div style="font-size:13px;font-family:var(--fm);color:var(--muted);">No brands set.</div>';
 
   // Fit Notes
@@ -3268,7 +3268,7 @@ function renderBfmTable(p) {
   }
   const pill = v => v ? `<span class="bfm-pill ${v}">${v==='true'?'True':v==='small'?'Small':'Large'}</span>` : '<span class="bfm-pill dash">—</span>';
   table.innerHTML = `<tr><th style="text-align:left;">Brand</th><th>Tops</th><th>Bottoms</th><th>Shoes</th><th></th></tr>`
-    + matrix.map((r,i) => `<tr><td>${r.brand}</td><td>${pill(r.tops)}</td><td>${pill(r.bottoms)}</td><td>${pill(r.shoes)}</td>
+    + matrix.map((r,i) => `<tr><td>${escHTML(r.brand)}</td><td>${pill(r.tops)}</td><td>${pill(r.bottoms)}</td><td>${pill(r.shoes)}</td>
       <td><span style="cursor:pointer;color:var(--bg4);font-size:16px;" onclick="deleteBfmRow(${i})">×</span></td></tr>`).join('');
 }
 
@@ -3328,8 +3328,8 @@ function renderAnchors(p) {
       <div class="anchor-emoji">${cat.emoji}</div>
       <div style="flex:1;min-width:0;">
         <div class="anchor-cat-lbl">${cat.label}</div>
-        <div class="anchor-item-txt">${a.item}</div>
-        ${a.note ? `<div class="anchor-note-txt">${a.note}</div>` : ''}
+        <div class="anchor-item-txt">${escHTML(a.item)}</div>
+        ${a.note ? `<div class="anchor-note-txt">${escHTML(a.note)}</div>` : ''}
       </div>
       <span style="color:var(--bg4);font-size:18px;cursor:pointer;padding:0 4px;" onclick="event.stopPropagation();deleteAnchor(${i})">×</span>
     </div>`;
@@ -4064,16 +4064,16 @@ function renderGiftDetail() {
   // ── Gift History ──
   const gh = document.getElementById('gfd-gift-history');
   if (gh) {
-    const hist2 = [...(p.giftHistory||[])].sort((a,b) => (b.year||0)-(a.year||0));
+    const hist2 = (p.giftHistory||[]).map((h,idx) => Object.assign({}, h, {_idx: idx})).sort((a,b) => (b.year||0)-(a.year||0)); // keep the real position so × removes the right gift
     gh.innerHTML = hist2.length
       ? hist2.map((h,i) => `<div style="display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:6px;
           background:var(--bg2);border:1px solid var(--glass-border);border-radius:10px;">
           <span style="font-size:18px;flex-shrink:0;">🎁</span>
           <div style="flex:1;min-width:0;">
-            <div style="font-size:13px;font-weight:600;color:var(--off);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${h.item}</div>
-            <div style="font-size:11px;font-family:var(--fm);color:var(--muted);margin-top:2px;">${[h.occasion,h.year].filter(Boolean).join(' · ')}</div>
+            <div style="font-size:13px;font-weight:600;color:var(--off);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHTML(h.item)}</div>
+            <div style="font-size:11px;font-family:var(--fm);color:var(--muted);margin-top:2px;">${escHTML([h.occasion,h.year].filter(Boolean).join(' · '))}</div>
           </div>
-          <div onclick="removeGiftHistoryItem(${i})" style="font-size:16px;color:var(--mid);cursor:pointer;padding:4px;">×</div>
+          <div onclick="removeGiftHistoryItem(${h._idx})" style="font-size:16px;color:var(--mid);cursor:pointer;padding:4px;">×</div>
         </div>`).join('')
       : `<div style="font-size:13px;font-family:var(--fm);color:var(--muted);padding:4px 0 8px;">No gift history yet — log what you gave so you don't repeat next year.</div>`;
     const ghForm = document.getElementById('gfd-history-form');
@@ -4308,7 +4308,7 @@ function runConverter() {
   }
   if (!match) {
     result.innerHTML = `<div style="font-size:13px;font-family:var(--fm);color:var(--muted);padding:12px 0;">
-      No match for "<strong style="color:var(--off);">${raw}</strong>" in ${type}.
+      No match for "<strong style="color:var(--off);">${escHTML(raw)}</strong>" in ${type}.
       <div style="margin-top:6px;font-size:11px;">Try: ${Object.keys(table).slice(0,6).join(', ')}…</div>
     </div>`;
     return;
@@ -4341,7 +4341,7 @@ function calcWhatSize() {
   const brand = document.getElementById('ws-brand').value.trim();
   const cat = document.getElementById('ws-cat').value;
   const baseSize = p[cat] || p.shirt || '';
-  if (!baseSize) { document.getElementById('ws-result').innerHTML = `<div class="ws-result"><div style="color:var(--muted);font-size:14px;font-family:var(--fm);">No ${cat} size saved for ${p.name}.</div></div>`; return; }
+  if (!baseSize) { document.getElementById('ws-result').innerHTML = `<div class="ws-result"><div style="color:var(--muted);font-size:14px;font-family:var(--fm);">No ${cat} size saved for ${escHTML(p.name)}.</div></div>`; return; }
   const brandData = BRANDS.find(b => b.name.toLowerCase() === brand.toLowerCase());
   const SIZE_ORDER = ['XS','S','M','L','XL','XXL','XXXL'];
   let result = baseSize, note = 'Based on saved size.';
@@ -4353,7 +4353,7 @@ function calcWhatSize() {
       note = brandData.note;
     }
   }
-  document.getElementById('ws-result').innerHTML = `<div class="ws-result"><div style="font-size:12px;font-family:var(--fm);color:var(--muted);margin-bottom:4px;">${p.name} · ${brand||'Saved size'} · ${cat}</div><div class="ws-size">${result}</div><div class="ws-note">${note}</div></div>`;
+  document.getElementById('ws-result').innerHTML = `<div class="ws-result"><div style="font-size:12px;font-family:var(--fm);color:var(--muted);margin-bottom:4px;">${escHTML(p.name)} · ${escHTML(brand||'Saved size')} · ${cat}</div><div class="ws-size">${escHTML(result)}</div><div class="ws-note">${escHTML(note)}</div></div>`;
 }
 
 // ══════════════════════════════════════════════════
@@ -6317,6 +6317,9 @@ function gfdSaveGiftHistory() {
   if (!p) return;
   const item = document.getElementById('gfd-hist-item')?.value.trim();
   if (!item) { showToast('Enter what you gave'); return; }
+  const _yRaw = document.getElementById('gfd-hist-year')?.value;
+  const _maxY = new Date().getFullYear() + 1;
+  if (_yRaw && !(parseInt(_yRaw) >= 1900 && parseInt(_yRaw) <= _maxY)) { showToast(`Enter a year between 1900 and ${_maxY}`); return; }
   if (!p.giftHistory) p.giftHistory = [];
   p.giftHistory.push({
     item,
@@ -6530,7 +6533,7 @@ function gfdSaveBrand() {
   const brand = document.getElementById('gfd-brand-input')?.value.trim();
   if (!brand) { showToast('Enter a brand name'); return; }
   if (!p.favBrands) p.favBrands=[];
-  if (p.favBrands.includes(brand)) { showToast('Already added'); return; }
+  if (p.favBrands.some(b => String(b).trim().toLowerCase() === brand.toLowerCase())) { showToast('Already added'); return; }
   p.favBrands.push(brand);
   saveData(); haptic('light'); gfdCancelBrand(); renderGiftDetail(); showToast('Brand added');
 }
