@@ -27,6 +27,10 @@ outfit anchors add, reopen prefilled, delete the right one, code typed into What
 Remove in a group takes the person out of that group only, and a 220-extra-people stress pass (every list under 400 ms,
 the last person still shown, size search finds one in 220, saved data under the storage limit), and names made only of
 invisible characters refused (hidden text-direction flips removed, emoji joiners kept).
+Added 2026-12-04 (bug-fix pass): nonsense sizes refused (shirt "banana", shoe -3, ring "abc", pet weight -5, price "abc")
+while real odd sizes (3XLT, 34×32 Husky, 13 EEEE, 7 3/8, N½, One size) still save, Vault switch above Save, bottom tabs
+are keyboard/screen-reader buttons (Enter opens them), "Set up your profile" top emoji not cut off (375×812 and 320×568),
+fonts bundled with the app (no Google Fonts; in the offline cache list), and the Pro pop-up's "get a key" line leads to early access.
 
 Run from the repo root:
 

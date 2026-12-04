@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="manifest" href="manifest.json">
-<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,700;0,9..144,800;1,9..144,600&family=DM+Sans:wght@400;500;600;700;800&family=Barlow+Condensed:wght@400;600;700;800&family=Playfair+Display:wght@400;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="fonts/fonts.css" rel="stylesheet"><!-- fonts stored with the app so they work offline -->
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
 :root{
@@ -673,7 +673,7 @@ body.theme-ice{--bg:#0e1418;--bg2:#141c24;--bg3:#1c2830;--bg4:#28363e;--off:#e8f
       <button class="btn-pri" style="margin:4px 0 8px;" onclick="submitProKey()">Activate Pro</button>
       <button class="btn-sec" style="width:100%;justify-content:center;" onclick="closeModal('modal-pro-key')">Cancel</button>
       <div style="font-size:11px;font-family:var(--fm);color:var(--muted);text-align:center;margin-top:12px;">
-        Don't have a key? Contact us to get one.
+        Don't have a key? Pro isn't on sale yet — <span style="color:var(--steelL);cursor:pointer;text-decoration:underline;" role="button" tabindex="0" onclick="closeModal('modal-pro-key');openEarlyAccess()">join early access</span> to hear first.
       </div>
     </div>
   </div>
@@ -799,8 +799,8 @@ body.theme-ice{--bg:#0e1418;--bg2:#141c24;--bg3:#1c2830;--bg4:#28363e;--off:#e8f
 
     <!-- ══════════ FIRST PERSON ══════════ -->
     <div class="screen" id="screen-first-person">
-      <div class="scroll-c" style="padding:0 24px 40px;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100%;">
-        <div style="font-size:64px;margin-bottom:12px;text-align:center;">👤</div>
+      <div class="scroll-c" style="padding:24px 24px 40px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;min-height:100%;">
+        <div style="font-size:64px;line-height:1.15;margin-top:auto;margin-bottom:12px;text-align:center;">👤</div>
         <div style="font-size:24px;font-weight:800;color:var(--off);letter-spacing:-0.5px;text-align:center;line-height:1.2;margin-bottom:8px;">First, set up your profile</div>
         <div style="font-size:13px;font-family:var(--fm);color:var(--muted);text-align:center;line-height:1.6;max-width:280px;margin-bottom:24px;">Start with yourself — then add family, partners, kids, or anyone else you shop for.</div>
 
@@ -849,7 +849,7 @@ body.theme-ice{--bg:#0e1418;--bg2:#141c24;--bg3:#1c2830;--bg4:#28363e;--off:#e8f
         <button class="btn-pri" style="width:100%;max-width:320px;margin:0;" onclick="editingPersonId=null;nav('add')">
           Add someone else →
         </button>
-        <div style="font-size:12px;font-family:var(--fm);color:var(--muted);margin-top:16px;cursor:pointer;" onclick="onboardDone=true;saveData();nav('home')">
+        <div style="font-size:12px;font-family:var(--fm);color:var(--muted);margin-top:16px;margin-bottom:auto;cursor:pointer;" onclick="onboardDone=true;saveData();nav('home')">
           Skip for now
         </div>
       </div>
@@ -1183,11 +1183,11 @@ body.theme-ice{--bg:#0e1418;--bg2:#141c24;--bg3:#1c2830;--bg4:#28363e;--off:#e8f
             <div style="font-size:12px;font-family:var(--fm);color:var(--mid);">No groups yet — create one in Settings → Groups</div>
           </div>
         </div>
-        <button class="btn-pri" style="margin:16px 0 0;" onclick="savePerson()">Save</button>
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-top:12px;padding:12px 0;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-top:8px;padding:8px 0;">
           <div><div style="font-size:14px;font-weight:600;color:var(--off);">Vault (hidden)</div><div style="font-size:11px;font-family:var(--fm);color:var(--muted);">Hide from main list</div></div>
-          <div class="toggle" id="vault-toggle" onclick="this.classList.toggle('on')"></div>
+          <div class="toggle" id="vault-toggle" role="switch" aria-label="Vault (hidden)" tabindex="0" onclick="this.classList.toggle('on')"></div>
         </div>
+        <button class="btn-pri" style="margin:8px 0 0;" onclick="savePerson()">Save</button>
         <div id="add-delete-wrap" style="display:none;text-align:center;margin-top:4px;">
           <span style="font-size:13px;color:var(--red);font-weight:600;cursor:pointer;" onclick="deletePerson()">Delete Person</span>
         </div>
@@ -1717,23 +1717,23 @@ body.theme-ice{--bg:#0e1418;--bg2:#141c24;--bg3:#1c2830;--bg4:#28363e;--off:#e8f
   </div>
 
   <!-- ══════════ TAB BAR ══════════ -->
-  <div class="tab-bar">
-    <div class="tab active" id="tab-home" onclick="switchTab('home')">
+  <div class="tab-bar" role="navigation" aria-label="Main">
+    <div class="tab active" id="tab-home" role="button" tabindex="0" aria-label="People" onclick="switchTab('home')">
       <div style="position:relative;display:inline-flex;">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
         <span id="people-count-badge" style="display:none;position:absolute;top:-4px;right:-8px;min-width:16px;height:16px;background:var(--steel);border-radius:8px;font-size:9px;font-weight:800;font-family:var(--fm);color:#fff;line-height:16px;text-align:center;padding:0 4px;"></span>
       </div>
       <span>People</span>
     </div>
-    <div class="tab" id="tab-gift-list" onclick="switchTab('gift-list')">
+    <div class="tab" id="tab-gift-list" role="button" tabindex="0" aria-label="Gift" onclick="switchTab('gift-list')">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>
       <span>Gift</span>
     </div>
-    <div class="tab" id="tab-family" onclick="switchTab('family')">
+    <div class="tab" id="tab-family" role="button" tabindex="0" aria-label="Family" onclick="switchTab('family')">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
       <span>Family</span>
     </div>
-    <div class="tab" id="tab-more" onclick="openMoreMenu()">
+    <div class="tab" id="tab-more" role="button" tabindex="0" aria-label="More" onclick="openMoreMenu()">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>
       <span>More</span>
     </div>
@@ -2096,9 +2096,16 @@ function nav(target) {
   // Update tab bar
   document.querySelectorAll('.tab').forEach(t => {
     t.classList.toggle('active', t.id === 'tab-' + target);
+    if (t.id === 'tab-' + target) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current');
   });
 }
 
+// Tabs (and switches) work from a keyboard / screen reader: Enter or Space taps them
+document.addEventListener('keydown', function(ev) {
+  const t = ev.target;
+  if (!t || !t.classList || !(t.classList.contains('tab') || t.classList.contains('toggle'))) return;
+  if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); t.click(); }
+});
 function switchTab(target) {
   nav(target); // nav() handles tab highlight already
 }
@@ -2460,6 +2467,19 @@ document.addEventListener('keydown', function(ev) {
   if (i >= 0 && i < fields.length - 1) fields[i + 1].focus(); else { t.blur(); savePerson(); }
 });
 
+// Size sanity: catch obvious typos (negative numbers, words that aren't sizes) without blocking real sizes
+const SK_SIZE_WORD = /(^|[^a-z])(\d?x{0,4}[sml]|xs|xl|\d?x{1,4}l?|os|o\/s|one ?size|free ?size|small|med|medium|large|petite|tall|plus|regular|reg|short|long|slim|wide|narrow|husky|junior|juniors|misses|maternity|big|youth|kids?|boys?|girls?|toddler|infant|baby|newborn|nb|preemie|adult|mens?|womens?)(?![a-z])/i;
+function skSizeProblem(label, v, kind) {
+  v = String(v || '').trim();
+  if (!v) return '';
+  if (/(^|[^0-9A-Za-z])[-−]\s*\d/.test(v)) return `${label} can't be negative`;
+  if (/[^\x00-\x7F]/.test(v.replace(/[¼-¾⅐-⅞×–—’”]/g, ''))) return ''; // other alphabets: trust it
+  const hasNum = /\d/.test(v);
+  if (kind === 'num' && !hasNum) return `${label}: add a number (e.g. ${label === 'Weight' ? '65 lb' : '10.5'})`;
+  if (kind === 'ring' && !hasNum && !/^[A-Za-z][½+]?$/.test(v)) return `Ring size: use a number (e.g. 7) or a letter (e.g. N)`;
+  if (kind === 'size' && !hasNum && !SK_SIZE_WORD.test(v)) return `${label} "${v.slice(0, 20)}" doesn't look like a size`;
+  return '';
+}
 function savePerson() {
   // Strip hidden text-direction flips and zero-width spaces (keeps the joiners emoji and Persian need)
   const name = skCleanText(document.getElementById('add-name').value.replace(/[\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF\u00AD]/g, '').trim()).slice(0, 60).trim();
@@ -2473,6 +2493,13 @@ function savePerson() {
   const _bdEl = document.getElementById('add-bday');
   if (!_ageUsed && _bdEl && _bdEl.value && _bdEl.value > dateStr(new Date())) { showToast("Birthday can't be in the future"); return; }
   if (!_ageUsed && _bdEl && _bdEl.value && selectedRel !== 'Pet' && ageYears(_bdEl.value) > 120) { showToast('Check the birthday year'); return; }
+  {
+    const _v = id => (document.getElementById(id)?.value || '');
+    const _checks = selectedRel === 'Pet'
+      ? [['Collar', 'pet-collar', 'neg'], ['Harness', 'pet-harness', 'neg'], ['Sweater', 'pet-sweater', 'neg'], ['Sweater', 'pet-cat-sweater', 'neg'], ['Boots', 'pet-boots', 'neg'], ['Neck', 'pet-neck', 'neg'], ['Back length', 'pet-back', 'neg'], ['Weight', 'pet-weight', 'num']]
+      : [['Shirt size', 'add-shirt', 'size'], ['Pants size', 'add-pants', 'size'], ['Shoe size', 'add-shoes', 'num'], ['Hoodie size', 'add-hoodie', 'size'], ['Hat size', 'add-hat', 'size'], ['Ring size', 'add-ring', 'ring']];
+    for (const [lbl, fid, kind] of _checks) { const msg = skSizeProblem(lbl, _v(fid), kind); if (msg) { showToast(msg); document.getElementById(fid)?.focus(); return; } }
+  }
   const id = editingPersonId || ('p' + Date.now());
   const existing = people.find(x => x.id === id);
   const _dupName = people.some(x => x.id !== id && x.name.trim().toLowerCase() === name.toLowerCase());
@@ -3445,6 +3472,7 @@ function saveWish() {
   if (!p) return;
   const item = document.getElementById('wish-item').value.trim();
   if (!item) { showToast('Enter item name'); return; }
+  { const pr = document.getElementById('wish-price').value.trim(); if (pr && (!/\d/.test(pr) || /(^|[^0-9A-Za-z])-\s*\d/.test(pr))) { showToast('Price: enter an amount (e.g. $25)'); return; } }
   if (!p.wishlist) p.wishlist = [];
   p.wishlist.push({item, store: document.getElementById('wish-store').value.trim(), price: document.getElementById('wish-price').value.trim(), done:false});
   haptic('light');
@@ -6502,6 +6530,7 @@ function gfdSaveWish() {
   if (!p) return;
   const item = document.getElementById('gfd-wish-input')?.value.trim();
   if (!item) { showToast('Enter an item name'); return; }
+  { const pr = document.getElementById('gfd-wish-price')?.value.trim() || ''; if (pr && (!/\d/.test(pr) || /(^|[^0-9A-Za-z])-\s*\d/.test(pr))) { showToast('Price: enter an amount (e.g. $25)'); return; } }
   if (!p.wishlist) p.wishlist=[];
   p.wishlist.push({item, store:document.getElementById('gfd-wish-store')?.value.trim()||'', price:document.getElementById('gfd-wish-price')?.value.trim()||'', done:false});
   saveData(); haptic('light'); gfdCancelWish(); renderGiftDetail();

@@ -638,6 +638,64 @@ async () => {
   if (gk) { ms.groupIds = [...(ms.groupIds || []), gk.id]; saveData(); }
   }
 
+  // ---------- Open-polish fixes (2026-12-04 "Fix bugs"): #21 #23 #24 #25 #26 #47 ----------
+  {
+    // #21 nonsense sizes refused with a message; real odd-looking sizes still save
+    const nonsense = [['shirt banana', { name: 'NS1', rel: 'Other', f: { 'add-shirt': 'banana' } }], ['shoe -3', { name: 'NS2', rel: 'Other', f: { 'add-shoes': '-3' } }], ['ring abc', { name: 'NS3', rel: 'Other', f: { 'add-ring': 'abc' } }], ['pet weight -5', { name: 'NS4', rel: 'Pet', pet: 'dog', f: { 'pet-weight': '-5' } }]];
+    const nsRes = [];
+    for (const [lbl, spec] of nonsense) { const r = await add(spec); if (r.added !== 0 || !/size|negative|number|letter/i.test(r.toast)) nsRes.push(`${lbl}: added ${r.added} "${r.toast}"`); }
+    const real = await add({ name: 'Real Odd Sizes', rel: 'Other', f: { 'add-shirt': '3XLT', 'add-pants': '34×32 Husky', 'add-shoes': '13 EEEE', 'add-hat': '7 3/8', 'add-ring': 'N½', 'add-hoodie': 'One size' } });
+    if (real.added !== 1) nsRes.push('real sizes refused: ' + real.toast);
+    const mk = P('Mike'); currentPersonId = mk.id; nav('profile'); await sleep(150);
+    openModal('modal-wish'); setv('wish-item', 'Price test'); setv('wish-price', 'abc'); saveWish(); await sleep(150);
+    if ((mk.wishlist || []).some(w => w.item === 'Price test')) nsRes.push('wishlist price "abc" saved');
+    setv('wish-price', '$25'); saveWish(); await sleep(150);
+    if (!(mk.wishlist || []).some(w => w.item === 'Price test' && w.price === '$25')) nsRes.push('wishlist price $25 refused');
+    try { closeModal('modal-wish'); } catch (e) {}
+    mk.wishlist = (mk.wishlist || []).filter(w => w.item !== 'Price test'); people = people.filter(p => !/^NS\d$|^Real Odd Sizes$/.test(p.name)); saveData();
+    ok('input.nonsense_sizes_refused', nsRes.length === 0, nsRes.join(' ; '));
+    // #23 Vault switch sits above Save on the Add form
+    nav('add'); await sleep(250);
+    const vt = document.getElementById('vault-toggle'), sv = [...document.querySelectorAll('#screen-add button')].find(b => b.textContent.trim() === 'Save');
+    ok('layout.vault_switch_above_save', !!vt && !!sv && (vt.compareDocumentPosition(sv) & Node.DOCUMENT_POSITION_FOLLOWING) && vt.getBoundingClientRect().top < sv.getBoundingClientRect().top, vt && sv ? `vault top ${Math.round(vt.getBoundingClientRect().top)} save top ${Math.round(sv.getBoundingClientRect().top)}` : 'missing');
+    cancelAddPerson && cancelAddPerson(); nav('home'); await sleep(200);
+    // #24 bottom tabs are buttons a keyboard / screen reader can use (Enter opens the tab)
+    const tabs = [...document.querySelectorAll('.tab-bar .tab')];
+    const tabsOk = tabs.length === 4 && tabs.every(t => t.getAttribute('role') === 'button' && t.tabIndex === 0 && (t.getAttribute('aria-label') || '').length > 0);
+    const ft = document.getElementById('tab-family'); ft.focus(); ft.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await sleep(350);
+    const viaKey = currentScreen === 'family' && ft.getAttribute('aria-current') === 'page';
+    nav('home'); await sleep(200);
+    ok('a11y.tabs_are_keyboard_buttons', tabsOk && viaKey, `roles:${tabs.map(t => t.getAttribute('role')).join(',')} enter→${currentScreen === 'home' && viaKey ? 'family' : viaKey}`);
+    // #25 "Set up your profile": top emoji fully visible at 375×812 and on a short 320×568 phone
+    const fpRes = [];
+    for (const [w, h] of [[375, 812], [320, 568]]) {
+      const f = document.createElement('iframe'); f.style.cssText = `position:fixed;left:0;top:0;width:${w}px;height:${h}px;border:0;visibility:hidden;`; f.src = location.href; document.body.appendChild(f);
+      await new Promise(r => { f.onload = r; setTimeout(r, 4000); }); await sleep(900);
+      try { f.contentWindow.eval("nav('first-person')"); await sleep(450); const scr = f.contentDocument.getElementById('screen-first-person'); const em = [...scr.querySelectorAll('div')].find(d => d.textContent.trim() === '👤'); const sc = scr.querySelector('.scroll-c'); sc.scrollTop = 0; await sleep(50);
+        const r = em.getBoundingClientRect(), top = Math.max(0, scr.getBoundingClientRect().top, sc.getBoundingClientRect().top);
+        if (r.top < top - 1) fpRes.push(`${w}×${h}: emoji top ${Math.round(r.top)} above visible ${Math.round(top)}`);
+        if (sc.scrollHeight > sc.clientHeight + 2 && !(sc.scrollHeight - sc.clientHeight > 0)) fpRes.push('cannot scroll');
+      } catch (e) { fpRes.push(e.message); }
+      f.remove();
+    }
+    ok('layout.first_person_top_not_cut', fpRes.length === 0, fpRes.join(' ; '));
+    // #26 fonts come with the app (no Google Fonts), are loaded, and are in the offline cache list
+    const extFont = [...document.querySelectorAll('link[href*="fonts.googleapis"],link[href*="fonts.gstatic"]')].length;
+    const localCss = !!document.querySelector('link[href="fonts/fonts.css"]');
+    let swList = ''; try { swList = await (await fetch('sw.js')).text(); } catch (e) {}
+    await document.fonts.load("16px 'Inter'"); await document.fonts.load("16px 'DM Mono'");
+    const fontsOk = document.fonts.check("16px 'Inter'") && [...document.fonts].some(f => f.family.replace(/['"]/g, '') === 'Inter' && f.status === 'loaded') && [...document.fonts].some(f => f.family.replace(/['"]/g, '') === 'DM Mono' && f.status === 'loaded');
+    ok('offline.fonts_bundled', extFont === 0 && localCss && fontsOk && /fonts\/fonts\.css/.test(swList) && /fonts\/inter-latin-wght-normal\.woff2/.test(swList), `google links ${extFont}, local css ${localCss}, loaded ${fontsOk}, in sw ${/fonts\/fonts\.css/.test(swList)}`);
+    // #47 Pro pop-up: no dead-end "contact us"; the line leads somewhere
+    openModal('modal-pro-key'); await sleep(150);
+    const proTxt = document.getElementById('modal-pro-key')?.innerText || '';
+    const link = [...document.querySelectorAll('#modal-pro-key [onclick*="openEarlyAccess"]')][0];
+    link?.click(); await sleep(250);
+    const eaOpen = document.getElementById('modal-early-access')?.classList.contains('show');
+    try { closeModal('modal-early-access'); closeModal('modal-pro-key'); } catch (e) {}
+    ok('pro.no_dead_contact_line', !/contact us to get one/i.test(proTxt) && !!link && eaOpen, `text: "${proTxt.replace(/\s+/g, ' ').slice(-90)}" opens early access:${eaOpen}`);
+  }
+
   // ---------- 13. Bulk load / speed ----------
   const t0 = performance.now(); for (let i = 0; i < 3; i++) renderHome(); const ms = Math.round((performance.now() - t0) / 3);
   ok('speed.home_render_under_100ms', ms < 100, ms + ' ms for ' + people.length + ' people');
