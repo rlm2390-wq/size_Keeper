@@ -31,6 +31,13 @@ Added 2026-12-04 (bug-fix pass): nonsense sizes refused (shirt "banana", shoe -3
 while real odd sizes (3XLT, 34×32 Husky, 13 EEEE, 7 3/8, N½, One size) still save, Vault switch above Save, bottom tabs
 are keyboard/screen-reader buttons (Enter opens them), "Set up your profile" top emoji not cut off (375×812 and 320×568),
 fonts bundled with the app (no Google Fonts; in the offline cache list), and the Pro pop-up's "get a key" line leads to early access.
+Added 2026-12-05: Body Measurements (Edit opens with the saved numbers, changing one keeps the rest, nothing carries over
+to the next person), Size Converter kids' shoes (9C, 4Y — never answered as men's), half and wide sizes (10.5, 10 Wide),
+women's shoes and women's dress sizes (0–20), photos (add, show, in the backup, delete), a backup from an older app version
+(missing fields, photos stored inline), a tampered backup (code in ids / avatar style / photo ids / photo data never runs),
+Home group filter cleared when that group is deleted, swipe-to-delete (touch-friendly, asks first, a swipe never opens the
+profile, a cancelled drag doesn't leave the card half-open), Fit DNA custom presets (create, reopen filled in, rename, apply,
+no duplicate names, delete asks first), and deleting someone who is in groups and was handed clothes.
 
 Run from the repo root:
 

@@ -262,7 +262,7 @@ body{background:#111;display:flex;align-items:center;justify-content:center;font
 .people-list{padding:0 16px 8px;}
 @keyframes cardIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
 .card-stagger{animation:cardIn 0.25s cubic-bezier(0.4,0,0.2,1) both;}
-.card-swipe-wrap{position:relative;overflow:hidden;margin-bottom:8px;border-radius:var(--r);}
+.card-swipe-wrap{position:relative;overflow:hidden;margin-bottom:8px;border-radius:var(--r);touch-action:pan-y;}
 .card-swipe-delete{position:absolute;right:0;top:0;bottom:0;width:80px;
   background:var(--red);display:flex;align-items:center;justify-content:center;
   font-size:12px;font-weight:700;font-family:var(--fm);color:#fff;border-radius:var(--r);
@@ -1085,7 +1085,7 @@ body.theme-ice{--bg:#0e1418;--bg2:#141c24;--bg3:#1c2830;--bg4:#28363e;--off:#e8f
         <div class="sec human-only-sec" id="pf-sec-meas">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
             <div class="sec-title" style="margin-bottom:0;">Measurements</div>
-            <span style="font-size:12px;font-weight:600;color:var(--steelL);font-family:var(--fm);cursor:pointer;" onclick="openModal('modal-meas')">Edit</span>
+            <span style="font-size:12px;font-weight:600;color:var(--steelL);font-family:var(--fm);cursor:pointer;" onclick="openMeasModal()">Edit</span>
           </div>
           <div class="meas-grid" id="pf-meas"></div>
         </div>
@@ -1885,7 +1885,7 @@ body.theme-ice{--bg:#0e1418;--bg2:#141c24;--bg3:#1c2830;--bg4:#28363e;--off:#e8f
         <div style="flex:1;"><div class="inp-lbl">US Size</div><input class="inp" id="conv-input" type="text" placeholder="M or 32" style="margin:0;" oninput="runConverter()"></div>
         <div style="flex:1;"><div class="inp-lbl">Type</div>
           <select class="inp" id="conv-type" style="margin:0;" onchange="runConverter()">
-            <option value="tops">Tops</option><option value="bottoms">Bottoms (waist)</option><option value="shoes">Shoes</option>
+            <option value="tops">Tops</option><option value="dresses">Women's dresses (0–20)</option><option value="bottoms">Bottoms (waist)</option><option value="shoes">Men's shoes</option><option value="shoes-w">Women's shoes</option><option value="shoes-kids">Kids' shoes (C / Y)</option>
           </select>
         </div>
       </div>
@@ -2233,6 +2233,8 @@ function renderHome() {
   updateBellBadge();
   const q = (document.getElementById('home-search')?.value || '').toLowerCase();
   // Sort
+  // A filter for a group that no longer exists (deleted) would hide everyone with no chip left to undo it
+  if (activeGroupFilter && !groups.some(g => g.id === activeGroupFilter)) activeGroupFilter = null;
   const sortedPeople = [...people];
   if (homeSortMode === 'alpha') {
     sortedPeople.sort((a,b) => a.name.localeCompare(b.name));
@@ -2934,6 +2936,7 @@ function saveCustomPreset() {
   if (chips.length < 2) { showToast('Select at least 2 chips'); return; }
   const p = people.find(x => x.id === currentPersonId);
   if (!p) return;
+  if ((p.customPresets || []).some(x => x.id !== _editingCustomPresetId && String(x.label || '').trim().toLowerCase() === name.toLowerCase())) { showToast('You already have a preset called ' + name); return; }
   if (!p.customPresets) p.customPresets = [];
   const emoji = _getSelectedEmoji();
 
@@ -2956,6 +2959,14 @@ function saveCustomPreset() {
 }
 
 function deleteCustomPreset() {
+  const p = people.find(x => x.id === currentPersonId);
+  if (!p || !_editingCustomPresetId) return;
+  const pr = (p.customPresets || []).find(x => x.id === _editingCustomPresetId);
+  const delId = _editingCustomPresetId;
+  closeModal('modal-custom-preset');
+  showConfirm('Delete preset?', 'Delete "' + (pr ? pr.label : 'this preset') + '"? Your Fit DNA picks stay as they are.', 'Delete', 'var(--red)', () => { _editingCustomPresetId = delId; _deleteCustomPresetConfirmed(); });
+}
+function _deleteCustomPresetConfirmed() {
   const p = people.find(x => x.id === currentPersonId);
   if (!p || !_editingCustomPresetId) return;
   p.customPresets = (p.customPresets || []).filter(x => x.id !== _editingCustomPresetId);
@@ -3452,6 +3463,13 @@ function savePurchase() {
 // ══════════════════════════════════════════════════
 // MEASUREMENTS
 // ══════════════════════════════════════════════════
+// Open Body Measurements filled in with this person's saved numbers (never the last person's leftovers)
+function openMeasModal() {
+  const p = people.find(x => x.id === currentPersonId);
+  const m = (p && p.measurements) || {};
+  ['chest','waist','hips','inseam','shoulder','sleeve','neck','thigh'].forEach(f => { const e = document.getElementById('meas-'+f); if (e) e.value = m[f] || ''; });
+  openModal('modal-meas');
+}
 function saveMeasurements() {
   const p = people.find(x => x.id === currentPersonId);
   if (!p) return;
@@ -4288,15 +4306,71 @@ const SIZE_CONV = {
     'XL':  {eu:'48/50', uk:'20',   jp:'19'},
     'XXL': {eu:'52/54', uk:'22/24',jp:'21/23'},
   },
+  dresses: {
+    '0':  {eu:'30', uk:'4',  jp:'3'},
+    '2':  {eu:'32', uk:'6',  jp:'5'},
+    '4':  {eu:'34', uk:'8',  jp:'7'},
+    '6':  {eu:'36', uk:'10', jp:'9'},
+    '8':  {eu:'38', uk:'12', jp:'11'},
+    '10': {eu:'40', uk:'14', jp:'13'},
+    '12': {eu:'42', uk:'16', jp:'15'},
+    '14': {eu:'44', uk:'18', jp:'17'},
+    '16': {eu:'46', uk:'20', jp:'19'},
+    '18': {eu:'48', uk:'22', jp:'21'},
+    '20': {eu:'50', uk:'24', jp:'23'},
+  },
   shoes: {
     '6':  {eu:'38-39', uk:'5',   jp:'24'},
+    '6.5':{eu:'39',    uk:'5.5', jp:'24.5'},
     '7':  {eu:'40',    uk:'6',   jp:'25'},
+    '7.5':{eu:'40-41', uk:'6.5', jp:'25.5'},
     '8':  {eu:'41',    uk:'7',   jp:'26'},
+    '8.5':{eu:'41-42', uk:'7.5', jp:'26.5'},
     '9':  {eu:'42',    uk:'8',   jp:'27'},
+    '9.5':{eu:'42-43', uk:'8.5', jp:'27.5'},
     '10': {eu:'43-44', uk:'9',   jp:'28'},
+    '10.5':{eu:'44',   uk:'9.5', jp:'28.5'},
     '11': {eu:'44-45', uk:'10',  jp:'29'},
+    '11.5':{eu:'45',   uk:'10.5',jp:'29.5'},
     '12': {eu:'46',    uk:'11',  jp:'30'},
     '13': {eu:'47',    uk:'12',  jp:'31'},
+    '14': {eu:'48',    uk:'13',  jp:'32'},
+    '15': {eu:'49',    uk:'14',  jp:'33'},
+  },
+  'shoes-w': {
+    '5':  {eu:'35-36', uk:'3',   jp:'22'},
+    '5.5':{eu:'36',    uk:'3.5', jp:'22.5'},
+    '6':  {eu:'36-37', uk:'4',   jp:'23'},
+    '6.5':{eu:'37',    uk:'4.5', jp:'23.5'},
+    '7':  {eu:'37-38', uk:'5',   jp:'24'},
+    '7.5':{eu:'38',    uk:'5.5', jp:'24.5'},
+    '8':  {eu:'38-39', uk:'6',   jp:'25'},
+    '8.5':{eu:'39',    uk:'6.5', jp:'25.5'},
+    '9':  {eu:'39-40', uk:'7',   jp:'26'},
+    '9.5':{eu:'40',    uk:'7.5', jp:'26.5'},
+    '10': {eu:'40-41', uk:'8',   jp:'27'},
+    '10.5':{eu:'41',   uk:'8.5', jp:'27.5'},
+    '11': {eu:'41-42', uk:'9',   jp:'28'},
+    '12': {eu:'42-43', uk:'10',  jp:'29'},
+  },
+  'shoes-kids': {
+    '4C': {eu:'20',    uk:'3.5', jp:'12'},
+    '5C': {eu:'21',    uk:'4.5', jp:'12.5'},
+    '6C': {eu:'22',    uk:'5.5', jp:'13'},
+    '7C': {eu:'23.5',  uk:'6.5', jp:'14'},
+    '8C': {eu:'25',    uk:'7.5', jp:'15'},
+    '9C': {eu:'26',    uk:'8.5', jp:'15.5'},
+    '10C':{eu:'27',    uk:'9.5', jp:'16.5'},
+    '11C':{eu:'28',    uk:'10.5',jp:'17'},
+    '12C':{eu:'30',    uk:'11.5',jp:'18'},
+    '13C':{eu:'31',    uk:'12.5',jp:'19'},
+    '1Y': {eu:'32',    uk:'13.5',jp:'20'},
+    '2Y': {eu:'33',    uk:'1.5', jp:'20.5'},
+    '3Y': {eu:'34-35', uk:'2.5', jp:'21.5'},
+    '4Y': {eu:'36',    uk:'3.5', jp:'22.5'},
+    '5Y': {eu:'37',    uk:'4.5', jp:'23.5'},
+    '6Y': {eu:'38-39', uk:'5.5', jp:'24'},
+    '7Y': {eu:'40',    uk:'6',   jp:'25'},
   },
   bottoms: {
     '28': {eu:'38', uk:'28', jp:'71cm'},
@@ -4317,27 +4391,41 @@ function runConverter() {
   if (!result) return;
   if (!raw) { result.innerHTML = ''; return; }
 
-  const table = SIZE_CONV[type] || {};
+  let table = SIZE_CONV[type] || {};
   // Normalize: strip spaces, × → x, handle "32x30" → "32X30"
-  const norm = raw.toUpperCase().replace(/×/g,'X').replace(/\s+/g,'').replace(/[–—]/g,'-');
+  let norm = raw.toUpperCase().replace(/×/g,'X').replace(/\s+/g,'').replace(/[–—]/g,'-').replace(/½/g,'.5');
 
-  // Try exact → case-insensitive exact → partial starts-with
   let match = null;
   let matchedKey = '';
-  for (const [k, v] of Object.entries(table)) {
-    const kn = k.toUpperCase().replace(/×/g,'X').replace(/\s+/g,'');
-    if (kn === norm) { match = v; matchedKey = k; break; }
-  }
-  if (!match) {
-    // fuzzy: key contains val or val contains key
+  if (/^shoes/.test(type)) {
+    // Shoes: read the number; a C (toddler) or Y (youth) after it always means kids' sizes, never men's.
+    // Width words after the number (W, Wide, EEEE, M) don't change the length conversion.
+    const sm = norm.replace(/^(US|SIZE)/, '').match(/^(\d{1,2}(?:\.5|\.0)?)(.*)$/);
+    if (sm) {
+      const num = sm[1].replace(/\.0$/, ''), rest = sm[2];
+      if (/^(C|T|K|TODDLER|LITTLE)/.test(rest) || (type === 'shoes-kids' && !/^Y/.test(rest) && SIZE_CONV['shoes-kids'][num + 'C'])) { table = SIZE_CONV['shoes-kids']; norm = num + 'C'; }
+      else if (/^(Y|BIG|YOUTH)/.test(rest) || type === 'shoes-kids') { table = SIZE_CONV['shoes-kids']; norm = num + 'Y'; }
+      else norm = num;
+    }
+    if (table[norm]) { match = table[norm]; matchedKey = norm; }
+  } else {
+    // Try exact → partial starts-with (e.g. "32x30" → waist 32, "XL Tall" → XL), but never a different number ("1" ≠ "10")
     for (const [k, v] of Object.entries(table)) {
       const kn = k.toUpperCase().replace(/×/g,'X').replace(/\s+/g,'');
-      if (kn.startsWith(norm) || norm.startsWith(kn)) { match = v; matchedKey = k; break; }
+      if (kn === norm) { match = v; matchedKey = k; break; }
+    }
+    if (!match) {
+      for (const [k, v] of Object.entries(table)) {
+        const kn = k.toUpperCase().replace(/×/g,'X').replace(/\s+/g,'');
+        const longer = norm.startsWith(kn) && !/^[\d.]/.test(norm.slice(kn.length));
+        const shorter = kn.startsWith(norm) && !/^\d+$/.test(norm);
+        if (longer || shorter) { match = v; matchedKey = k; break; }
+      }
     }
   }
   if (!match) {
     result.innerHTML = `<div style="font-size:13px;font-family:var(--fm);color:var(--muted);padding:12px 0;">
-      No match for "<strong style="color:var(--off);">${escHTML(raw)}</strong>" in ${type}.
+      No match for "<strong style="color:var(--off);">${escHTML(raw)}</strong>" in ${({tops:'tops',dresses:"women's dresses",bottoms:'bottoms',shoes:"men's shoes",'shoes-w':"women's shoes",'shoes-kids':"kids' shoes"})[type] || 'this chart'}.
       <div style="margin-top:6px;font-size:11px;">Try: ${Object.keys(table).slice(0,6).join(', ')}…</div>
     </div>`;
     return;
@@ -5278,19 +5366,31 @@ async function _doImport(data) {
   let _added = 0;
   for (const p of data.people) {
     if (!p || typeof p !== 'object' || !p.id || typeof p.name !== 'string') continue;
+    // IDs end up inside tap handlers: only letters/digits/_/- (a tampered backup can't sneak code in)
+    p.id = skSafeId(p.id) || ('p' + Date.now() + Math.random().toString(36).slice(2, 6));
     if (existingIds.has(p.id)) continue;
+    existingIds.add(p.id);
     _added++;
-    // Restore photos to IDB if present in backup
-    if (p.photoData && p.photos) {
+    skMigrateInlinePhotos(p);
+    if (Array.isArray(p.groupIds)) p.groupIds = p.groupIds.map(skSafeId).filter(Boolean);
+    // Restore photos to IDB if present in backup (only real pictures)
+    if (Array.isArray(p.photos)) {
+      const pd = Array.isArray(p.photoData) ? p.photoData : [];
+      const keep = [];
       for (let i = 0; i < p.photos.length; i++) {
-        if (p.photoData[i]) await idbPut(p.photos[i], p.photoData[i]).catch(()=>{});
+        const raw = p.photos[i]; const id = skSafeId(raw);
+        if (!id) continue;
+        if (typeof pd[i] === 'string' && /^data:image\//.test(pd[i])) await idbPut(id, pd[i]).catch(()=>{});
+        keep.push(id);
       }
+      p.photos = keep;
     }
+    skNormalizePerson(p, people.length);
     const {photoData, ...rest} = p;
     people.push(rest);
   }
   const existingGroupIds = new Set(groups.map(g => g.id));
-  (Array.isArray(data.groups) ? data.groups : []).forEach(g => { if (g && g.id && !existingGroupIds.has(g.id)) groups.push(g); });
+  (Array.isArray(data.groups) ? data.groups : []).forEach(g => { if (!g || !g.id) return; g.id = skSafeId(g.id); if (g.id && !existingGroupIds.has(g.id)) { existingGroupIds.add(g.id); groups.push(g); } });
   const _set = (data.settings && typeof data.settings === 'object') ? data.settings : {};
   const _rs = _set.reminderSettings || data.reminderSettings;
   if (_rs && typeof _rs === 'object') Object.assign(reminderSettings, _rs);
@@ -5487,7 +5587,10 @@ async function deletePhoto(id) {
 function viewFullPhoto(src) {
   const overlay = document.createElement('div');
   overlay.style.cssText = 'position:absolute;inset:0;background:rgba(0,0,0,0.92);z-index:500;display:flex;align-items:center;justify-content:center;cursor:pointer;';
-  overlay.innerHTML = `<img src="${src}" style="max-width:100%;max-height:100%;object-fit:contain;border-radius:8px;">`;
+  const img = document.createElement('img');
+  if (typeof src === 'string' && /^data:image\//.test(src)) img.src = src;
+  img.style.cssText = 'max-width:100%;max-height:100%;object-fit:contain;border-radius:8px;';
+  overlay.appendChild(img);
   overlay.onclick = () => overlay.remove();
   document.querySelector('.phone').appendChild(overlay);
 }
@@ -5591,7 +5694,7 @@ function initCardSwipe(wrap) {
     startX = e.clientX; startY = e.clientY; dx = 0; swiped = false;
     // Close any other open swipes
     document.querySelectorAll('.card-swipe-wrap.swiped').forEach(w => {
-      if (w !== wrap) { w.classList.remove('swiped','swiping'); }
+      if (w !== wrap) { w.classList.remove('swiped','swiping'); const c = w.querySelector('.card'); if (c) c.style.transform = ''; }
     });
   }, {passive:true});
 
@@ -5609,8 +5712,26 @@ function initCardSwipe(wrap) {
     }
   }, {passive:true});
 
+  // The browser took the gesture over (e.g. the page started scrolling): put the card back
+  wrap.addEventListener('pointercancel', () => {
+    card.style.transition = '';
+    if (!wrap.classList.contains('swiped')) { wrap.classList.remove('swiping'); card.style.transform = ''; }
+    else card.style.transform = 'translateX(-80px)';
+    dx = 0;
+  });
+  // A swipe must not also count as a tap that opens the profile; tapping an open card just closes it
+  wrap.addEventListener('click', e => {
+    if (e.target.closest('.card-swipe-delete')) return;
+    if (swiped || wrap.classList.contains('swiped')) {
+      e.stopPropagation(); e.preventDefault();
+      if (!swiped) { wrap.classList.remove('swiped','swiping'); card.style.transform = ''; }
+      swiped = false;
+    }
+  }, true);
+
   wrap.addEventListener('pointerup', () => {
     card.style.transition = '';
+    swiped = Math.abs(dx) > 10;
     if (dx < -THRESHOLD) {
       wrap.classList.add('swiped');
       card.style.transform = 'translateX(-80px)';
@@ -5647,12 +5768,41 @@ let _booting = true;
 function skCleanText(v) {
   return typeof v === 'string' ? v.replace(/[<>]/g, '').replace(/"/g, '\u201D') : v;
 }
+// IDs and style names go inside tap handlers, so they may only hold letters, digits, _ and -
+function skSafeId(v) { return String(v == null ? '' : v).replace(/[^A-Za-z0-9_-]/g, ''); }
+const SK_ID_LIST_KEYS = { groupIds: 1, photos: 1, ids: 1 };
 function skCleanDeep(o, depth) {
   depth = depth || 0;
   if (depth > 6 || o == null) return o;
   if (Array.isArray(o)) { for (let i = 0; i < o.length; i++) o[i] = typeof o[i] === 'string' ? skCleanText(o[i]) : skCleanDeep(o[i], depth + 1); return o; }
-  if (typeof o === 'object') { for (const k of Object.keys(o)) { if (k === 'id' || k === 'avClass' || k === 'photos') continue; o[k] = typeof o[k] === 'string' ? skCleanText(o[k]) : skCleanDeep(o[k], depth + 1); } }
+  if (typeof o === 'object') { for (const k of Object.keys(o)) {
+    if (k === 'id' || k === 'avClass') { if (o[k] != null) o[k] = k === 'avClass' ? String(o[k]).replace(/[^A-Za-z0-9_ -]/g, '') : skSafeId(o[k]); continue; }
+    if (SK_ID_LIST_KEYS[k] && Array.isArray(o[k])) { o[k] = o[k].filter(x => typeof x === 'string' && !/^data:/.test(x)).map(skSafeId).filter(Boolean); continue; }
+    o[k] = typeof o[k] === 'string' ? skCleanText(o[k]) : skCleanDeep(o[k], depth + 1); } }
   return o;
+}
+// Older app versions kept photos inside the person as picture text; move them into the photo store.
+function skMigrateInlinePhotos(p) {
+  if (!p || !Array.isArray(p.photos)) return;
+  p.photos = p.photos.map(x => {
+    if (typeof x === 'string' && /^data:image\//.test(x)) {
+      const id = 'photo_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+      idbPut(id, x).catch(() => {});
+      return id;
+    }
+    return x;
+  }).filter(x => typeof x === 'string');
+}
+// Fill in anything an older version (or a hand-edited backup) left out, so nothing shows "undefined".
+function skNormalizePerson(p, i) {
+  if (!p || typeof p !== 'object') return p;
+  if (typeof p.name !== 'string') p.name = String(p.name || '');
+  if (typeof p.rel !== 'string') p.rel = p.isPet ? 'Pet' : 'Other';
+  if (typeof p.av !== 'string' || !p.av.trim()) p.av = (typeof REL_EMOJIS !== 'undefined' && REL_EMOJIS[p.rel]) || (p.name.trim()[0] || '?').toUpperCase();
+  if (typeof AV_CLASSES !== 'undefined' && !AV_CLASSES.includes(p.avClass)) p.avClass = AV_CLASSES[(i || 0) % AV_CLASSES.length];
+  ['groupIds', 'photos', 'wishlist', 'history', 'growth', 'handMeDowns'].forEach(k => { if (p[k] != null && !Array.isArray(p[k])) delete p[k]; });
+  if (p.measurements != null && (typeof p.measurements !== 'object' || Array.isArray(p.measurements))) p.measurements = {};
+  return p;
 }
 function saveData() {
   if (_booting) return;
@@ -5678,7 +5828,7 @@ function loadData() {
     const raw = localStorage.getItem(SK_KEY);
     if (!raw) return false;
     const d = JSON.parse(raw);
-    if (Array.isArray(d.people)) people = skCleanDeep(d.people);
+    if (Array.isArray(d.people)) { d.people = d.people.filter(p => p && typeof p === 'object'); d.people.forEach((p, i) => { skMigrateInlinePhotos(p); skNormalizePerson(p, i); }); people = skCleanDeep(d.people); }
     if (Array.isArray(d.groups)) groups = skCleanDeep(d.groups);
     if (d.theme)            applyTheme(d.theme);
     if (d.reminderSettings) Object.assign(reminderSettings, d.reminderSettings);

@@ -722,6 +722,169 @@ async () => {
   }
 
 
+  // ---------- Added 2026-12-05: measurements, converter kids/women, photos, old/bad backups, swipe, custom presets, delete in groups ----------
+  try { document.querySelectorAll('.modal-overlay.show').forEach(m => closeModal(m.id)); closeConfirm(); } catch (e) {}
+  // Body Measurements: Edit opens with the saved numbers, changing one keeps the rest, nothing carries over to the next person
+  {
+    const ms = P('Mason'), li = P('Liam');
+    const measIds = ['chest','waist','hips','inseam','shoulder','sleeve','neck','thigh'];
+    const clearMeas = () => measIds.forEach(f => { const e = document.getElementById('meas-' + f); if (e) e.value = ''; });
+    const openMeas = async () => { [...document.querySelectorAll('#screen-profile [onclick]')].find(e => /modal-meas|openMeasModal/.test(e.getAttribute('onclick')))?.click(); await sleep(250); };
+    clearMeas(); currentPersonId = ms.id; nav('profile'); await sleep(250); await openMeas();
+    setv('meas-chest', '34'); setv('meas-waist', '28'); setv('meas-inseam', '30'); saveMeasurements(); await sleep(200);
+    clearMeas(); // like opening the app fresh
+    nav('profile'); await sleep(250); await openMeas();
+    const pre = { chest: document.getElementById('meas-chest').value, waist: document.getElementById('meas-waist').value, inseam: document.getElementById('meas-inseam').value };
+    ok('meas.edit_opens_with_saved_numbers', pre.chest === '34' && pre.waist === '28' && pre.inseam === '30', JSON.stringify(pre));
+    setv('meas-waist', '29'); saveMeasurements(); await sleep(200);
+    const msm = ((stored().people || []).find(p => p.id === ms.id) || {}).measurements || {};
+    const pfTxt = document.getElementById('screen-profile')?.innerText || '';
+    ok('meas.change_one_keeps_the_rest', msm.chest === '34' && msm.waist === '29' && msm.inseam === '30' && /29/.test(pfTxt) && /34/.test(pfTxt), JSON.stringify(msm));
+    currentPersonId = li.id; nav('profile'); await sleep(250); await openMeas();
+    const carried = measIds.map(f => document.getElementById('meas-' + f)?.value).filter(Boolean);
+    closeModal('modal-meas');
+    ok('meas.no_carry_over_to_next_person', carried.length === 0 && !Object.keys(li.measurements || {}).length, carried.join(','));
+  }
+  // Size Converter: kids' shoes (9C, 4Y), half sizes, women's shoes and women's numeric dress sizes give the right answer, not men's
+  {
+    const conv = async (type, v) => { const sel = document.getElementById('conv-type'); const has = [...sel.options].some(o => o.value === type); if (!has) return 'NO TYPE ' + type; sel.value = type; sel.dispatchEvent(new Event('change')); setv('conv-input', v); runConverter(); await sleep(60); return document.getElementById('conv-result').innerText.replace(/\s+/g, ' '); };
+    openModal('modal-converter'); await sleep(150);
+    const k9 = await conv('shoes', '9C'), k4 = await conv('shoes', '4Y'), m105 = await conv('shoes', '10.5'), m10w = await conv('shoes', '10 Wide');
+    ok('conv.kids_shoes_not_mens', /\b26\b/.test(k9) && !/\b42\b/.test(k9) && /\b36\b/.test(k4) && !/No match/i.test(k4), `9C: ${k9} | 4Y: ${k4}`);
+    ok('conv.half_and_wide_shoe_sizes', /\b44\b/.test(m105) && /9\.5/.test(m105) && !/43-44/.test(m105) && /43-44/.test(m10w), `10.5: ${m105} | 10 Wide: ${m10w}`);
+    const w7 = await conv('shoes-w', '7'), d8 = await conv('dresses', '8'), d2 = await conv('dresses', '2'), dJunk = await conv('dresses', 'banana');
+    ok('conv.womens_shoes_and_dress_sizes', /\b38\b/.test(w7) && /\bUK\s*5\b/i.test(w7) && /\b38\b/.test(d8) && /\b12\b/.test(d8) && /\b32\b/.test(d2) && /No match/i.test(dJunk), `W7: ${w7} | D8: ${d8} | D2: ${d2} | junk: ${dJunk}`);
+    setv('conv-input', ''); document.getElementById('conv-type').value = 'tops'; closeModal('modal-converter');
+  }
+  // Photos: add, show, back up with the picture, delete
+  {
+    const li = P('Liam'); currentPersonId = li.id; nav('profile'); await sleep(250);
+    const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const bin = Uint8Array.from(atob(PNG), c => c.charCodeAt(0));
+    const fakeIn = { files: [new File([bin], 'a.png', { type: 'image/png' })], value: 'x' };
+    await handlePhotoUpload({ target: fakeIn }); await sleep(600);
+    const pid = (li.photos || [])[0];
+    const thumb = pid && document.getElementById('pt-' + pid);
+    let backupHasPic = false; const _cou = URL.createObjectURL; let blob = null;
+    URL.createObjectURL = b => { blob = b; return 'blob:x'; };
+    try { await exportData(); await sleep(100); if (blob) { const d = JSON.parse(await blob.text()); const lp = d.people.find(p => p.id === li.id); backupHasPic = !!(lp && lp.photoData && /^data:image\/png/.test(lp.photoData[0] || '')); } } finally { URL.createObjectURL = _cou; }
+    await deletePhoto(pid); await sleep(300);
+    const left = await idbGet(pid).catch(() => 'err');
+    ok('photos.add_show_backup_delete', !!pid && thumb && /^data:image/.test(thumb.src) && backupHasPic && (li.photos || []).length === 0 && left === undefined && !(stored().people.find(p => p.id === li.id).photos || []).length, `id:${pid} thumb:${thumb && thumb.src.slice(0, 20)} backup:${backupHasPic} left:${left} now:${(li.photos || []).length}`);
+  }
+  // A backup from an older app version (people with missing fields, photos stored inline) imports cleanly and shows
+  {
+    const PNGURL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const before = errs.length;
+    await _doImport({ people: [{ id: 'oldv1', name: 'Old Timer', shirt: 'L', photos: [PNGURL] }], groups: [] }); await sleep(500);
+    const ot = P('Old Timer');
+    const screensTxt = [];
+    for (const s of ['home', 'family', 'gift-list', 'shopping-list', 'alerts', 'groups']) { try { nav(s); await sleep(200); screensTxt.push(document.getElementById('screen-' + s)?.innerText || ''); } catch (e) { errs.push('nav ' + s + ': ' + e.message); } }
+    currentPersonId = ot && ot.id; nav('profile'); await sleep(500);
+    const th = document.querySelector('#pf-photos img.photo-thumb');
+    const und = screensTxt.concat([document.getElementById('screen-profile')?.innerText || '']).some(t => /\bundefined\b|\bNaN\b/.test(t));
+    ok('import.old_version_backup', !!ot && document.getElementById('pf-title')?.textContent === 'Old Timer' && !und && errs.length === before && th && /^data:image/.test(th.src) && !(ot.photos || []).some(x => /^data:/.test(x)), `found:${!!ot} undefinedShown:${und} errs:${errs.slice(before).join('|')} thumb:${th && th.src.slice(0, 15)} photos:${JSON.stringify((ot && ot.photos || []).map(x => x.slice(0, 12)))}`);
+    if (ot) { idbDeleteAll(personPhotoIds(ot)); people = people.filter(p => p !== ot); saveData(); }
+  }
+  // A tampered backup (code hidden in ids, avatar style, photo ids and photo data) never runs code anywhere
+  {
+    window.__pwned = 0;
+    await _doImport({ people: [{ id: "e1');window.__pwned=1;//", name: 'Evil Id', rel: 'Kid', av: 'E', avClass: 'av1" onclick="window.__pwned=2" x="', groupIds: ["g1');window.__pwned=5;//"], photos: ["ph');window.__pwned=3;//"], photoData: ['x" onerror="window.__pwned=4" y="'] }],
+      groups: [{ id: "g1');window.__pwned=5;//", name: 'Evil Group', emoji: '🎯' }] }); await sleep(400);
+    const ev = P('Evil Id');
+    const clickAll = async sel => { for (const e of [...document.querySelectorAll(sel)].filter(vis).slice(0, 60)) { if (/delete|Delete|remove/i.test(e.getAttribute('onclick') || '')) continue; try { e.click(); } catch (x) {} await sleep(15); } };
+    for (const s of ['home', 'groups', 'gift-list', 'family']) { nav(s); await sleep(200); await clickAll('#screen-' + s + ' [onclick], #screen-' + s + ' .av'); }
+    if (ev) { currentPersonId = ev.id; nav('profile'); await sleep(400); await clickAll('#pf-photos img, #screen-profile .av'); document.querySelectorAll('.modal-overlay.show').forEach(m => closeModal(m.id)); }
+    const g = groups.find(x => x.name === 'Evil Group');
+    ok('import.tampered_backup_never_runs_code', !window.__pwned && !!ev && /^[A-Za-z0-9_-]+$/.test(ev.id) && !!g && /^[A-Za-z0-9_-]+$/.test(g.id) && (ev.groupIds || []).includes(g.id) && !/["<>]/.test(ev.avClass || '') && (ev.photos || []).every(x => /^[A-Za-z0-9_-]+$/.test(x)), `pwned:${window.__pwned} id:${ev && ev.id} g:${g && g.id} gids:${JSON.stringify(ev && ev.groupIds)} av:${ev && ev.avClass} photos:${JSON.stringify(ev && ev.photos)}`);
+    document.querySelectorAll('.viewer-overlay, .phone > div[style*="z-index:500"]').forEach(e => e.remove());
+    if (ev) { idbDeleteAll(personPhotoIds(ev)); people = people.filter(p => p !== ev); }
+    groups = groups.filter(x => x !== g); saveData(); nav('home'); await sleep(200);
+  }
+  // Filtering Home by a group, then deleting that group, must not leave Home stuck on "No results"
+  {
+    const tmp = { id: 'gtmpfilter', name: 'Temp Filter', emoji: '🧪' }; groups.push(tmp);
+    const someone = people.find(p => !p.isSelf && !p.vault); if (someone) someone.groupIds = [...(someone.groupIds || []), tmp.id];
+    saveData(); nav('home'); await sleep(250);
+    [...document.querySelectorAll('#filter-row .filter-chip')].find(c => /Temp Filter/.test(c.textContent))?.click(); await sleep(200);
+    const filteredOn = activeGroupFilter === tmp.id;
+    deleteGroup(tmp.id); await sleep(150); closeConfirm(true); await sleep(250);
+    nav('home'); await sleep(300);
+    const shown = [...document.querySelectorAll('#screen-home .card-swipe-wrap')].filter(vis).length;
+    const visibleOthers = people.filter(p => !p.isSelf && !p.vault).length;
+    ok('home.filter_cleared_when_group_deleted', filteredOn && !groups.some(g => g.id === tmp.id) && shown === visibleOthers && !/No results/.test(document.getElementById('screen-home').innerText), `filteredOn:${filteredOn} shown:${shown}/${visibleOthers}`);
+  }
+  // Swipe-to-delete on Home: works with touch (page can still scroll up/down), shows Delete, asks first, a swipe never opens the profile
+  {
+    nav('home'); await sleep(400);
+    const wrap = [...document.querySelectorAll('#screen-home .card-swipe-wrap')].find(vis);
+    let res = 'no card';
+    if (wrap) {
+      const ta = getComputedStyle(wrap).touchAction;
+      const pid = wrap.dataset.pid; const name = (people.find(p => p.id === pid) || {}).name;
+      const r = wrap.getBoundingClientRect(); const y = r.top + r.height / 2;
+      const pe = (t, x) => wrap.dispatchEvent(new PointerEvent(t, { bubbles: true, clientX: x, clientY: y, pointerType: 'touch', isPrimary: true }));
+      pe('pointerdown', r.right - 20); pe('pointermove', r.right - 60); pe('pointermove', r.right - 120); pe('pointerup', r.right - 120);
+      wrap.querySelector('.card').dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.right - 120, clientY: y }));
+      await sleep(300);
+      const stayed = currentScreen === 'home';
+      const del = wrap.querySelector('.card-swipe-delete'); const dr = del.getBoundingClientRect();
+      const top = document.elementFromPoint(dr.left + dr.width / 2, dr.top + dr.height / 2);
+      const tappable = !!top && (top === del || del.contains(top));
+      if (tappable) del.click(); await sleep(250);
+      const asked = document.getElementById('modal-confirm').classList.contains('show');
+      closeConfirm(false); await sleep(200);
+      const kept = people.some(p => p.id === pid);
+      // a cancelled pointer (browser took over the gesture) must not leave a closed card half-open
+      wrap.classList.remove('swiped', 'swiping'); wrap.querySelector('.card').style.transform = '';
+      pe('pointerdown', r.right - 20); pe('pointermove', r.right - 40); wrap.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerType: 'touch' })); await sleep(300);
+      const card = wrap.querySelector('.card'); const stuck = (card.style.transform && card.style.transform !== 'none' && !/translateX\(0/.test(card.style.transform)) || wrap.classList.contains('swiping') && !wrap.classList.contains('swiped');
+      res = { ta, stayed, tappable, asked, kept, stuck, name };
+      ok('home.swipe_delete', /pan-y/.test(ta) && stayed && tappable && asked && kept && !stuck, JSON.stringify(res));
+      wrap.classList.remove('swiped', 'swiping'); card.style.transform = '';
+    } else ok('home.swipe_delete', false, res);
+  }
+  // Fit DNA custom presets: create, reopen filled in, rename, apply, delete (asks first)
+  {
+    const ol = P('Olivia'); currentPersonId = ol.id; nav('profile'); await sleep(300);
+    ol.fitDna = []; ol.customPresets = [];
+    openNewCustomPreset(); await sleep(150);
+    setv('cp-name', 'Gym Fit');
+    const chips = [...document.querySelectorAll('#cp-chip-grid .cp-chip')]; chips[0]?.click(); chips[4]?.click();
+    saveCustomPreset(); await sleep(200);
+    const pr = (ol.customPresets || [])[0];
+    let reopen = '';
+    if (pr) { openEditCustomPreset(pr.id); await sleep(150); reopen = document.getElementById('cp-name').value + '|' + document.querySelectorAll('#cp-chip-grid .cp-chip.on').length; setv('cp-name', 'Gym Fit 2'); saveCustomPreset(); await sleep(200); }
+    const one = (ol.customPresets || []).length === 1 && (ol.customPresets[0] || {}).label === 'Gym Fit 2';
+    if (pr) { applyCustomPreset(pr.id); await sleep(150); }
+    const applied = pr && pr.ids.every(id => (ol.fitDna || []).includes(id));
+    // a second preset with the same name is refused
+    openNewCustomPreset(); await sleep(100); setv('cp-name', 'gym fit 2'); const ch2 = [...document.querySelectorAll('#cp-chip-grid .cp-chip')]; ch2[1]?.click(); ch2[2]?.click(); saveCustomPreset(); await sleep(200);
+    const dupBlocked = (ol.customPresets || []).length === 1; closeModal('modal-custom-preset');
+    let asked = false, gone = false;
+    if (pr) { openEditCustomPreset(pr.id); await sleep(150); deleteCustomPreset(); await sleep(200); asked = document.getElementById('modal-confirm').classList.contains('show'); if (asked) { closeConfirm(true); await sleep(200); } gone = !(ol.customPresets || []).length && !((stored().people.find(p => p.id === ol.id) || {}).customPresets || []).length; }
+    closeModal('modal-custom-preset');
+    ok('fitdna.custom_presets', !!pr && pr.ids.length === 2 && reopen === 'Gym Fit|2' && one && applied && dupBlocked && asked && gone, `made:${!!pr} reopen:${reopen} renamedOnce:${one} applied:${applied} dupBlocked:${dupBlocked} askedBeforeDelete:${asked} gone:${gone}`);
+    ol.fitDna = []; saveData();
+  }
+  // Deleting someone who is in groups and was handed clothes: group counts drop, no blank rows or errors anywhere
+  {
+    const ty = P('Cousin Ty'), li = P('Liam');
+    const before = errs.length;
+    if (ty && li) {
+      const g = groups[0]; if (g) { ty.groupIds = [...new Set([...(ty.groupIds || []), g.id])]; }
+      openHandMeDown(li.id, 'shirt', '8'); await sleep(100); resolveHandMeDown('pass:' + ty.id); await sleep(200);
+      const cntBefore = g ? people.filter(p => (p.groupIds || []).includes(g.id)).length : 0;
+      currentPersonId = ty.id; nav('profile'); await sleep(250);
+      deletePerson(); await sleep(200); closeConfirm(true); await sleep(400);
+      const txt = [];
+      for (const s of ['home', 'groups', 'family', 'shopping-list', 'gift-list', 'alerts']) { nav(s); await sleep(200); txt.push(document.getElementById('screen-' + s)?.innerText || ''); }
+      const cntAfter = g ? people.filter(p => (p.groupIds || []).includes(g.id)).length : 0;
+      const grpTxt = txt[1];
+      ok('delete.person_in_groups_and_handmedowns', !P('Cousin Ty') && cntAfter === cntBefore - 1 && !txt.some(t => /Cousin Ty|undefined/.test(t)) && errs.length === before, `before:${cntBefore} after:${cntAfter} errs:${errs.slice(before).join('|')} mentions:${txt.map((t, i) => /Cousin Ty|undefined/.test(t) ? i : '').join('')}`);
+    } else ok('delete.person_in_groups_and_handmedowns', false, 'missing people');
+  }
+
   // ---------- Early-access signup really sends ----------
   if (typeof submitEarlyAccess === 'function') {
     const _f = window.fetch; let sent = null;
