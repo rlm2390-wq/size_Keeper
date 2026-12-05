@@ -42,6 +42,8 @@ Added 2026-12-05 (#69/#70): Shop Mode sizes up/down every kind of size by brand 
 Youth L (14)→Youth XL, 12-18M→18-24M, Girls 12, 3XLT→4XLT, 2X→3X, M Petite→L Petite, XL Tall→XXL Tall, 18W→20W, women's 8→10,
 Patagonia sizes down), shoes never move, a size it can't adjust says so in the box, unknown brands say so; What Size? uses
 the same rules; pets get Shop Mode with their own sizes (collar, harness…) and What Size? shows pet sizes (no clothing picker).
+Added 2026-12-05 (#36, option A): no Pro license keys anywhere in the page (and no key pop-up), an old saved key is
+ignored and cleared, nothing is locked, and "Pro" entry points open the early-access signup.
 
 Run from the repo root:
 

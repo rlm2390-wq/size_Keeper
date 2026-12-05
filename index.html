@@ -657,26 +657,6 @@ body.theme-ice{--bg:#0e1418;--bg2:#141c24;--bg3:#1c2830;--bg4:#28363e;--off:#e8f
     </div>
   </div>
 
-  <!-- ══════════ PRO KEY MODAL ══════════ -->
-  <div class="modal-overlay" id="modal-pro-key" onclick="if(event.target===this)closeModal('modal-pro-key')">
-    <div class="modal-sheet">
-      <div class="modal-handle"></div>
-      <div style="text-align:center;margin-bottom:16px;">
-        <div style="font-size:36px;margin-bottom:8px;">✨</div>
-        <div class="modal-title">SizeKeeper Pro</div>
-        <div class="modal-sub">Enter your license key to unlock all features</div>
-      </div>
-      <div class="lbl">License Key</div>
-      <input class="inp" id="pro-key-input" placeholder="SK-XXXX-XXXX-XXXX" autocomplete="off"
-        style="text-transform:uppercase;letter-spacing:1px;font-family:var(--fm);"
-        onkeydown="if(event.key==='Enter')submitProKey()">
-      <button class="btn-pri" style="margin:4px 0 8px;" onclick="submitProKey()">Activate Pro</button>
-      <button class="btn-sec" style="width:100%;justify-content:center;" onclick="closeModal('modal-pro-key')">Cancel</button>
-      <div style="font-size:11px;font-family:var(--fm);color:var(--muted);text-align:center;margin-top:12px;">
-        Don't have a key? Pro isn't on sale yet — <span style="color:var(--steelL);cursor:pointer;text-decoration:underline;" role="button" tabindex="0" onclick="closeModal('modal-pro-key');openEarlyAccess()">join early access</span> to hear first.
-      </div>
-    </div>
-  </div>
 
   <!-- ══════════ BARCODE SCANNER ══════════ -->
   <div class="modal-overlay" id="modal-barcode" onclick="if(event.target===this)closeBarcodeScanner()">
@@ -5130,53 +5110,18 @@ async function submitEarlyAccess() {
 }
 
 // ══════════════════════════════════════════════════
-// PRO LICENSE KEY SYSTEM
+// PRO (not on sale yet)
+// Paid Pro isn't offered at launch, so there are no license keys in the app (#36).
+// Every feature is free; anything that says "Pro" leads to the early-access signup.
+// When Pro goes on sale, unlock it with keys checked by a server or a store — never keys in this file.
 // ══════════════════════════════════════════════════
-const PRO_KEYS = new Set([
-  'SK-RIZZ-2025-PRO1','SK-RIZZ-2025-PRO2','SK-RIZZ-2025-PRO3',
-  'SK-BETA-UNLK-0001','SK-BETA-UNLK-0002','SK-BETA-UNLK-0003',
-  'SK-FDNR-UNLK-FREE', // founder key — give to early users
-]);
-
-function checkProKey(key) {
-  return PRO_KEYS.has((key||'').toUpperCase().trim());
-}
-
 function initProState() {
-  const saved = localStorage.getItem('SK_PRO_KEY') || '';
-  _proUnlocked = checkProKey(saved);
-  return _proUnlocked;
+  _proUnlocked = false;
+  try { localStorage.removeItem('SK_PRO_KEY'); } catch (e) {} // keys from the old test version no longer mean anything
+  return false;
 }
-
 function isPro() { return _proUnlocked; }
-
-function openProModal() {
-  // Show the existing pro card in settings + a key entry
-  const modal = document.getElementById('modal-pro-key');
-  if (modal) { openModal('modal-pro-key'); return; }
-  // Fallback inline
-  showToast('Enter your Pro key in Settings → Pro');
-  nav('settings');
-}
-
-function submitProKey() {
-  const input = document.getElementById('pro-key-input');
-  const key = (input?.value||'').trim().toUpperCase();
-  if (!key) { showToast('Enter a key'); return; }
-  if (checkProKey(key)) {
-    localStorage.setItem('SK_PRO_KEY', key);
-    _proUnlocked = true;
-    showToast('Pro unlocked! 🎉');
-    haptic('success');
-    input.value = '';
-    closeModal('modal-pro-key');
-    renderSettings();
-  } else {
-    showToast('Invalid key — check your key and try again');
-    haptic('error');
-    input?.select();
-  }
-}
+function openProModal() { openEarlyAccess(); }
 
 function renderSettings() {
   // Restore early access state
@@ -5187,26 +5132,12 @@ function renderSettings() {
     if (btn) { btn.textContent = "You're on the list! ✓"; btn.disabled = true; btn.style.opacity = '0.6'; }
   }
   const proCard = document.getElementById('pro-status-card');
-  if (!proCard) return;
-  if (_proUnlocked) {
-    proCard.innerHTML = `<div style="display:flex;align-items:center;gap:10px;padding:12px 0;">
-      <div style="font-size:24px;">✨</div>
-      <div>
-        <div style="font-size:14px;font-weight:700;color:var(--off);">SizeKeeper Pro</div>
-        <div style="font-size:11px;font-family:var(--fm);color:var(--green);">Active — all features unlocked</div>
-      </div>
-    </div>`;
-  } else {
-    proCard.innerHTML = '';   // everything is free for now - the 'coming soon' card above is the only premium message
-  }
+  if (proCard) proCard.innerHTML = '';   // everything is free for now - the 'coming soon' card above is the only premium message
 }
 
+// Nothing is locked at launch. Kept so a future Pro can gate a feature in one place.
 function proGate(featureName) {
-  if (_proUnlocked) return true;
-  showToast(`${featureName} requires Pro`);
-  haptic('medium');
-  setTimeout(() => openModal('modal-pro-key'), 400);
-  return false;
+  return true;
 }
 
 // ══════════════════════════════════════════════════

@@ -686,14 +686,16 @@ async () => {
     await document.fonts.load("16px 'Inter'"); await document.fonts.load("16px 'DM Mono'");
     const fontsOk = document.fonts.check("16px 'Inter'") && [...document.fonts].some(f => f.family.replace(/['"]/g, '') === 'Inter' && f.status === 'loaded') && [...document.fonts].some(f => f.family.replace(/['"]/g, '') === 'DM Mono' && f.status === 'loaded');
     ok('offline.fonts_bundled', extFont === 0 && localCss && fontsOk && /fonts\/fonts\.css/.test(swList) && /fonts\/inter-latin-wght-normal\.woff2/.test(swList), `google links ${extFont}, local css ${localCss}, loaded ${fontsOk}, in sw ${/fonts\/fonts\.css/.test(swList)}`);
-    // #47 Pro pop-up: no dead-end "contact us"; the line leads somewhere
-    openModal('modal-pro-key'); await sleep(150);
-    const proTxt = document.getElementById('modal-pro-key')?.innerText || '';
-    const link = [...document.querySelectorAll('#modal-pro-key [onclick*="openEarlyAccess"]')][0];
-    link?.click(); await sleep(250);
+    // #36 no Pro license keys anywhere in the app; #47 anything "Pro" leads to early access (no dead end)
+    let src = ''; try { src = await (await fetch(location.href.split('#')[0], { cache: 'no-store' })).text(); } catch (e) {}
+    const keysInPage = (src.match(/SK-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{3,4}/g) || []).filter(k => k !== 'SK-XXXX-XXXX-XXXX');
+    ok('pro.no_license_keys_in_app', src.length > 1000 && keysInPage.length === 0 && !/PRO_KEYS|checkProKey|submitProKey|modal-pro-key/.test(src) && typeof submitProKey === 'undefined', `keys:${keysInPage.slice(0, 3).join(',')} size:${src.length}`);
+    localStorage.setItem('SK_PRO_KEY', 'SK-RIZZ-2025-PRO1'); initProState();
+    const oldKeyIgnored = !isPro() && !localStorage.getItem('SK_PRO_KEY') && proGate('Anything') === true;
+    openProModal(); await sleep(250);
     const eaOpen = document.getElementById('modal-early-access')?.classList.contains('show');
-    try { closeModal('modal-early-access'); closeModal('modal-pro-key'); } catch (e) {}
-    ok('pro.no_dead_contact_line', !/contact us to get one/i.test(proTxt) && !!link && eaOpen, `text: "${proTxt.replace(/\s+/g, ' ').slice(-90)}" opens early access:${eaOpen}`);
+    try { closeModal('modal-early-access'); } catch (e) {}
+    ok('pro.no_dead_contact_line', oldKeyIgnored && eaOpen && !/contact us to get one/i.test(src), `oldKeyIgnored:${oldKeyIgnored} opens early access:${eaOpen}`);
   }
 
   // ---------- 13. Bulk load / speed ----------
