@@ -2081,6 +2081,13 @@ function nav(target) {
   if (target === 'alerts') renderAlerts();
   if (target === 'history') renderHistory();
   if (target === 'shop') renderShop();
+  if (target === 'what-size') {
+    // Who is this for, and hide the clothing Category picker for pets; never show the last person's answer
+    const wp = people.find(x => x.id === currentPersonId);
+    const wpPet = !!wp && (wp.isPet || wp.rel === 'Pet');
+    const wc = document.getElementById('ws-cat'); if (wc) { wc.style.display = wpPet ? 'none' : ''; const lb = wc.previousElementSibling; if (lb && lb.classList.contains('inp-lbl')) lb.style.display = wpPet ? 'none' : ''; }
+    const wr = document.getElementById('ws-result'); if (wr) wr.innerHTML = wp ? `<div style="font-size:12px;font-family:var(--fm);color:var(--muted);">For ${escHTML(wp.name)}${wpPet ? ' (pet sizes)' : ''}</div>` : '';
+  }
   if (target === 'family') renderFamilyDashboard();
   if (target === 'memory') renderMemoryTimeline();
   if (target === 'shopping-list') renderShoppingList();
@@ -2630,9 +2637,9 @@ function renderProfile() {
   // Rename sizes section for pets
   const sizeTitle = document.getElementById('pf-sizes-title');
   if (sizeTitle) sizeTitle.textContent = p.isPet ? 'Pet Sizes' : 'Clothing Sizes';
-  // Hide Shop Mode and Buy Size? buttons for pets
+  // Shop Mode shows a pet's own sizes; Buy Size? is for clothes, so it stays hidden for pets
   const shopBtn = document.getElementById('pf-btn-shop');
-  if (shopBtn) shopBtn.style.display = p.isPet ? 'none' : '';
+  if (shopBtn) shopBtn.style.display = '';
   const buySizeBtn = document.getElementById('pf-btn-buysize');
   if (buySizeBtn) buySizeBtn.style.display = p.isPet ? 'none' : '';
 
@@ -4450,6 +4457,78 @@ function runConverter() {
 
 
 // ══════════════════════════════════════════════════
+// SIZE STEPPING (used by Shop Mode and What Size?)
+// Moves a saved size up/down by brand fit, keeping words like Petite/Tall/Husky/Youth.
+// Understands letters (XS–6XL), tall (3XLT), plus (1X–6X, 18W), toddler (2T–5T),
+// baby months (0-3M…18-24M), kids' numbers (4–20) and women's numbers (00–30).
+// Returns {size, moved, edge} — moved=false means "couldn't adjust, show as saved".
+// ══════════════════════════════════════════════════
+function skStepSize(size, steps, isKid) {
+  const raw = String(size || '').trim();
+  if (!raw || !steps) return { size: raw, moved: false };
+  const out = (txt, edge) => ({ size: txt.replace(/\s+/g, ' ').trim(), moved: true, edge: !!edge });
+  const clampAt = (ladder, i) => { const j = Math.max(0, Math.min(ladder.length - 1, i + steps)); return { v: ladder[j], edge: j !== i + steps }; };
+  // Letter sizes, optionally with a "T"/"LT" (tall) glued on, a prefix (Youth, Girls, Men's…) and extra words after
+  const LET = ['XXS','XS','S','M','L','XL','XXL','XXXL','4XL','5XL','6XL'];
+  const ALIAS = { '2XL': 'XXL', '3XL': 'XXXL', 'XXXXL': '4XL' };
+  let m = raw.match(/^((?:youth|kids?|girls'?|boys'?|toddler|women'?s|men'?s|ladies)\s+)?(XXXXL|XXXL|XXL|XL|XXS|XS|S|M|L|[2-6]XL)(LT|T)?(?![A-Za-z])(.*)$/i);
+  if (m) {
+    const key = ALIAS[m[2].toUpperCase()] || m[2].toUpperCase();
+    const i = LET.indexOf(key);
+    if (i >= 0) {
+      const r = clampAt(LET, i);
+      const rest = m[4].replace(/\(\s*\d+(?:\s*[-\/]\s*\d+)?\s*\)/, ''); // "Youth L (14)" — the number no longer fits
+      return out((m[1] || '') + r.v + (m[3] ? m[3].toUpperCase() : '') + rest, r.edge);
+    }
+  }
+  // Plus sizes: 1X–6X
+  m = raw.match(/^([0-6])X(?![A-Za-z])(.*)$/i);
+  if (m) { const L = ['0X','1X','2X','3X','4X','5X','6X']; const r = clampAt(L, +m[1]); return out(r.v + m[2], r.edge); }
+  // Baby months
+  const BABY = ['NB','0-3M','3-6M','6-9M','9-12M','12-18M','18-24M'];
+  m = raw.match(/^(NB|newborn|0-3\s*M|3-6\s*M|6-9\s*M|9-12\s*M|12-18\s*M|18-24\s*M)(.*)$/i);
+  if (m) {
+    const k = m[1].toUpperCase().replace(/\s+/g, '').replace('NEWBORN', 'NB');
+    const i = BABY.indexOf(k);
+    if (i >= 0) { const j = i + steps; if (j >= BABY.length) return out('2T' + m[2]); const r = clampAt(BABY, i); return out(r.v + m[2], r.edge); }
+  }
+  // Toddler 2T–5T (5T up → kids 6; 2T down → 18-24M)
+  m = raw.match(/^([2-5])T(?![A-Za-z])(.*)$/i);
+  if (m) {
+    const j = +m[1] + steps;
+    if (j > 5) return out(String(Math.min(20, 6 + (j - 6))) + m[2]);
+    if (j < 2) return out('18-24M' + m[2]);
+    return out(j + 'T' + m[2]);
+  }
+  // Women's plus with W (14W–32W, steps of 2)
+  m = raw.match(/^(\d{1,2})W(?![A-Za-z])(.*)$/i);
+  if (m && +m[1] >= 12 && +m[1] % 2 === 0) { const v = Math.max(12, Math.min(32, +m[1] + 2 * steps)); return out(v + 'W' + m[2], v !== +m[1] + 2 * steps); }
+  // Plain numbers (with optional prefix like "Girls 12" and words after like "10 Husky")
+  m = raw.match(/^((?:youth|kids?|girls'?|boys'?|women'?s|ladies|juniors'?)\s+)?(\d{1,2})(?![\d.xX×\/])(.*)$/i);
+  if (m) {
+    const n = +m[2];
+    const kid = isKid || /youth|kid|girl|boy/i.test(m[1] || '');
+    if (kid && n >= 4 && n <= 20) {
+      const K = [4,5,6,7,8,10,12,14,16,18,20];
+      let i = K.indexOf(n); if (i < 0) i = K.findIndex(x => x > n) - 1;
+      const r = clampAt(K, i); return out((m[1] || '') + r.v + m[3], r.edge);
+    }
+    if (!kid && n <= 30 && n % 2 === 0) { const v = Math.max(0, Math.min(30, n + 2 * steps)); return out((m[1] || '') + v + m[3], v !== n + 2 * steps); }
+  }
+  return { size: raw, moved: false };
+}
+// What a brand's fit means in plain words (fit −1 = runs small)
+function skFitWords(fit) { return fit < 0 ? 'runs small — try ' + (fit === -1 ? 'one size' : (-fit) + ' sizes') + ' up' : fit > 0 ? 'runs large — try ' + (fit === 1 ? 'one size' : fit + ' sizes') + ' down' : 'true to size'; }
+// A pet's saved sizes as [label, value] pairs
+function skPetSizeList(p) {
+  const ps = p.petSizes || {};
+  const dog = ps.type !== 'cat';
+  return (dog ? [['Collar', ps.collar], ['Harness', ps.harness], ['Sweater', ps.sweater], ['Boots', ps.boots], ['Back length', ps.back], ['Weight', ps.weight]]
+              : [['Neck', ps.neck], ['Sweater', ps.sweater], ['Back length', ps.back], ['Weight', ps.weight]])
+    .filter(([, v]) => v).map(([l, v]) => [l, l === 'Weight' && /^\d+(\.\d+)?$/.test(String(v).trim()) ? v + ' lb' : v]);
+}
+
+// ══════════════════════════════════════════════════
 // WHAT SIZE
 // ══════════════════════════════════════════════════
 function calcWhatSize() {
@@ -4457,20 +4536,28 @@ function calcWhatSize() {
   if (!p) { showToast('Go to a profile first'); return; }
   const brand = document.getElementById('ws-brand').value.trim();
   const cat = document.getElementById('ws-cat').value;
-  const baseSize = p[cat] || p.shirt || '';
-  if (!baseSize) { document.getElementById('ws-result').innerHTML = `<div class="ws-result"><div style="color:var(--muted);font-size:14px;font-family:var(--fm);">No ${cat} size saved for ${escHTML(p.name)}.</div></div>`; return; }
-  const brandData = BRANDS.find(b => b.name.toLowerCase() === brand.toLowerCase());
-  const SIZE_ORDER = ['XS','S','M','L','XL','XXL','XXXL'];
-  let result = baseSize, note = 'Based on saved size.';
-  if (brandData) {
-    const idx = SIZE_ORDER.indexOf(baseSize.toUpperCase());
-    if (idx >= 0) {
-      const adj = idx - brandData.fit;
-      result = SIZE_ORDER[Math.max(0,Math.min(SIZE_ORDER.length-1,adj))];
-      note = brandData.note;
-    }
+  const wsOut = document.getElementById('ws-result');
+  if (p.isPet || p.rel === 'Pet') {
+    // Pets don't have shirt/shoe sizes — show what is saved for them, plus the pet brand's tip
+    const list = skPetSizeList(p);
+    const pb = (typeof PET_BRANDS !== 'undefined' ? PET_BRANDS : []).find(b => b.name.toLowerCase() === brand.toLowerCase());
+    wsOut.innerHTML = `<div class="ws-result"><div style="font-size:12px;font-family:var(--fm);color:var(--muted);margin-bottom:6px;">${escHTML(p.name)} · pet sizes${brand ? ' · ' + escHTML(brand) : ''}</div>`
+      + (list.length ? list.map(([l, v]) => `<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;"><span style="color:var(--muted);font-size:13px;font-family:var(--fm);">${l}</span><span style="font-weight:800;color:var(--off);overflow-wrap:anywhere;">${escHTML(v)}</span></div>`).join('') : `<div style="color:var(--muted);font-size:14px;font-family:var(--fm);">No pet sizes saved for ${escHTML(p.name)} yet.</div>`)
+      + `<div class="ws-note">${pb ? escHTML(pb.note) : 'Pet brands size differently — check the brand’s chart against these measurements.'}</div></div>`;
+    return;
   }
-  document.getElementById('ws-result').innerHTML = `<div class="ws-result"><div style="font-size:12px;font-family:var(--fm);color:var(--muted);margin-bottom:4px;">${escHTML(p.name)} · ${escHTML(brand||'Saved size')} · ${cat}</div><div class="ws-size">${escHTML(result)}</div><div class="ws-note">${escHTML(note)}</div></div>`;
+  const baseSize = p[cat] || '';
+  if (!baseSize) { wsOut.innerHTML = `<div class="ws-result"><div style="color:var(--muted);font-size:14px;font-family:var(--fm);">No ${cat} size saved for ${escHTML(p.name)}.</div></div>`; return; }
+  const brandData = BRANDS.find(b => b.name.toLowerCase() === brand.toLowerCase());
+  let result = baseSize, note = brand && !brandData ? 'We don’t have fit notes for that brand yet — this is the saved size.' : 'Based on saved size.';
+  if (brandData) {
+    note = brandData.note;
+    // Shoes go by length, so a clothing "runs small" doesn't change them
+    const st = cat === 'shoes' ? { moved: false } : skStepSize(baseSize, -(brandData.fit || 0), p.rel === 'Kid');
+    if (st.moved) result = st.size;
+    else if (brandData.fit && cat !== 'shoes') note = `${brandData.name} ${skFitWords(brandData.fit)} from ${baseSize}. ${brandData.note}`;
+  }
+  wsOut.innerHTML = `<div class="ws-result"><div style="font-size:12px;font-family:var(--fm);color:var(--muted);margin-bottom:4px;">${escHTML(p.name)} · ${escHTML(brand||'Saved size')} · ${cat}</div><div class="ws-size">${escHTML(result)}</div>${result !== baseSize ? `<div style="font-size:12px;font-family:var(--fm);color:var(--muted);">saved size ${escHTML(baseSize)}</div>` : ''}<div class="ws-note">${escHTML(note)}</div></div>`;
 }
 
 // ══════════════════════════════════════════════════
@@ -4647,26 +4734,43 @@ function renderShop() {
     </div>`;
     return;
   }
-  const store = document.getElementById('shop-store')?.value || '';
+  const store = (document.getElementById('shop-store')?.value || '').trim();
+  const isPet = p.isPet || p.rel === 'Pet';
+  const dl = document.getElementById('shop-brand-list');
+  const box = (label, big, small) => `<div style="background:var(--bg2);border:1px solid rgba(255,255,255,0.06);border-radius:var(--r);padding:16px;text-align:center;min-width:0;">
+        <div style="font-size:10px;font-family:var(--fm);color:var(--muted);text-transform:uppercase;letter-spacing:0.5px;">${label}</div>
+        <div class="shop-sz-big" style="overflow-wrap:anywhere;">${escHTML(big)}</div>${small ? `<div style="font-size:11px;font-family:var(--fm);color:var(--muted);margin-top:4px;overflow-wrap:anywhere;">${escHTML(small)}</div>` : ''}
+      </div>`;
+  if (isPet) {
+    // Pets: show their own sizes (collar, harness, sweater…) and the pet brand's tip
+    const brandsP = typeof PET_BRANDS !== 'undefined' ? PET_BRANDS : [];
+    if (dl && dl.dataset.kind !== 'pet') { dl.innerHTML = brandsP.map(b => `<option value="${escHTML(b.name)}">`).join(''); dl.dataset.kind = 'pet'; }
+    const pb = brandsP.find(b => b.name.toLowerCase() === store.toLowerCase());
+    const list = skPetSizeList(p);
+    wrap.innerHTML = `
+    <div style="font-size:12px;font-family:var(--fm);color:var(--muted);margin-bottom:12px;">${pb ? escHTML(pb.note) : store ? 'No fit notes for that brand yet — pet brands size differently, so compare their chart with these.' : 'Shopping for ' + escHTML(p.name) + ' — enter a pet brand for its sizing tip.'}</div>
+    ${list.length ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">${list.map(([l, v]) => box(l, v)).join('')}</div>`
+      : `<div style="text-align:center;padding:24px 0;font-size:13px;font-family:var(--fm);color:var(--muted);">No pet sizes saved for ${escHTML(p.name)} yet. Edit their profile to add collar, harness or sweater sizes.</div>`}`;
+    return;
+  }
   const brandData = BRANDS.find(b => b.name.toLowerCase() === store.toLowerCase());
-  const adjust = (size, fit) => {
-    const S = ['XS','S','M','L','XL','XXL','XXXL'];
-    const i = S.indexOf((size||'').toUpperCase());
-    if (i < 0) return size || '—';
-    return S[Math.max(0,Math.min(S.length-1, i - fit))];
-  };
   const fit = brandData?.fit || 0;
   const fields = [{k:'shirt',l:'Shirt'},{k:'hoodie',l:'Hoodie'},{k:'pants',l:'Pants'},{k:'shoes',l:'Shoes'}];
-  // Populate autocomplete
-  const dl = document.getElementById('shop-brand-list');
-  if (dl && !dl.children.length) dl.innerHTML = BRANDS.map(b=>`<option value="${b.name}">`).join('');
+  if (dl && dl.dataset.kind !== 'people') { dl.innerHTML = BRANDS.map(b=>`<option value="${escHTML(b.name)}">`).join(''); dl.dataset.kind = 'people'; }
+  const cell = f => {
+    const saved = p[f.k];
+    if (!saved) return box(f.l, '—');
+    // Shoes go by foot length, so a brand's "runs small" for clothes doesn't move them
+    if (!fit || f.k === 'shoes') return box(f.l, saved);
+    const st = skStepSize(saved, -fit, p.rel === 'Kid');
+    if (st.moved && st.size !== saved) return box(f.l, st.size, 'saved ' + saved);
+    if (st.moved) return box(f.l, saved, 'already the ' + (fit < 0 ? 'largest' : 'smallest') + ' size');
+    return box(f.l, saved, (brandData.name + ' ' + skFitWords(fit)));
+  };
   wrap.innerHTML = `
-    <div style="font-size:12px;font-family:var(--fm);color:var(--muted);margin-bottom:12px;">${brandData ? brandData.note : 'Enter a brand above for fit-adjusted sizes.'}</div>
+    <div style="font-size:12px;font-family:var(--fm);color:var(--muted);margin-bottom:12px;">${brandData ? escHTML(brandData.note) : store ? 'No fit notes for that brand yet — these are the saved sizes.' : 'Enter a brand above for fit-adjusted sizes.'}</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-      ${fields.map(f => `<div style="background:var(--bg2);border:1px solid rgba(255,255,255,0.06);border-radius:var(--r);padding:16px;text-align:center;">
-        <div style="font-size:10px;font-family:var(--fm);color:var(--muted);text-transform:uppercase;letter-spacing:0.5px;">${f.l}</div>
-        <div class="shop-sz-big">${adjust(p[f.k], fit)}</div>
-      </div>`).join('')}
+      ${fields.map(cell).join('')}
     </div>`;
 }
 

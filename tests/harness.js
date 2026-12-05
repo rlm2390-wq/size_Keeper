@@ -885,6 +885,63 @@ async () => {
     } else ok('delete.person_in_groups_and_handmedowns', false, 'missing people');
   }
 
+  // ---------- Added 2026-12-05 (#69/#70): Shop Mode / What Size? adjust every kind of size; pets get their own sizes ----------
+  {
+    const tmpKid = { id: 'tmpshopkid', name: 'Shop Kid', rel: 'Kid', av: 'S', avClass: 'av-bl', shirt: '', pants: '', shoes: '9C', hoodie: '' };
+    const tmpAdult = { id: 'tmpshopadult', name: 'Shop Adult', rel: 'Other', av: 'A', avClass: 'av-gr', shirt: '', pants: '34x32', shoes: '13 EEEE', hoodie: '' };
+    people.push(tmpKid, tmpAdult);
+    const shopFor = async (person, shirt, brand) => {
+      person.shirt = shirt; currentPersonId = person.id; nav('shop'); await sleep(120);
+      setv('shop-store', brand); renderShop(); await sleep(40);
+      const boxes = [...document.querySelectorAll('#shop-sizes .shop-sz-big')].map(e => e.textContent.trim());
+      return boxes[0];
+    };
+    const cases = [
+      [tmpKid, '4T', 'Zara', '5T'], [tmpKid, '5T', 'Zara', '6'], [tmpKid, '10', 'Zara', '12'], [tmpKid, '10 Husky', 'Zara', '12 Husky'],
+      [tmpKid, 'Youth L (14)', 'Nike', 'Youth XL'], [tmpKid, '12-18M', 'Nike', '18-24M'], [tmpKid, 'Girls 12', 'Nike', 'Girls 14'], [tmpKid, '4T', 'Patagonia', '3T'],
+      [tmpAdult, '3XLT', 'Nike', '4XLT'], [tmpAdult, '2X', 'Nike', '3X'], [tmpAdult, 'M Petite', 'Zara', 'L Petite'], [tmpAdult, 'XL Tall', 'Zara', 'XXL Tall'],
+      [tmpAdult, 'L', 'Nike', 'XL'], [tmpAdult, '18W', 'Nike', '20W'], [tmpAdult, '8', 'Zara', '10'], [tmpAdult, 'M', 'Patagonia', 'S'], [tmpAdult, 'L', 'Adidas', 'L'],
+    ];
+    const bad = [];
+    for (const [pp, sz, br, want] of cases) { const got = await shopFor(pp, sz, br); if (got !== want) bad.push(`${sz}+${br}→${got} (want ${want})`); }
+    ok('shop.size_up_every_kind_of_size', bad.length === 0, bad.join(' ; '));
+    // shoes never move; a size it can't adjust says so in the box; unknown brand says so
+    await shopFor(tmpAdult, 'One size', 'Zara');
+    const tx1 = document.getElementById('shop-sizes').innerText;
+    const shoeBox = [...document.querySelectorAll('#shop-sizes .shop-sz-big')].map(e => e.textContent.trim())[3];
+    await shopFor(tmpAdult, 'L', 'Brandnobodyknows');
+    const tx2 = document.getElementById('shop-sizes').innerText;
+    ok('shop.cant_adjust_says_so', /One size/.test(tx1) && /runs small/i.test(tx1) && shoeBox === '13 EEEE' && /No fit notes/i.test(tx2) && /\bL\b/.test(tx2), `oneSize:${tx1.replace(/\s+/g, ' ').slice(0, 160)} | shoe:${shoeBox} | unknown:${tx2.replace(/\s+/g, ' ').slice(0, 80)}`);
+    // What Size? uses the same rules
+    tmpKid.shirt = '4T'; currentPersonId = tmpKid.id; nav('what-size'); await sleep(150);
+    setv('ws-brand', 'Zara'); document.getElementById('ws-cat').value = 'shirt'; calcWhatSize(); await sleep(60);
+    const ws1 = document.querySelector('#ws-result .ws-size')?.textContent.trim(); const wsTxt = document.getElementById('ws-result').innerText;
+    document.getElementById('ws-cat').value = 'shoes'; calcWhatSize(); await sleep(60);
+    const ws2 = document.querySelector('#ws-result .ws-size')?.textContent.trim();
+    ok('whatsize.size_up_kids_and_shoes_stay', ws1 === '5T' && /saved size 4T/.test(wsTxt) && ws2 === '9C', `shirt:${ws1} shoes:${ws2} txt:${wsTxt.replace(/\s+/g, ' ').slice(0, 100)}`);
+    people = people.filter(p => p !== tmpKid && p !== tmpAdult); saveData();
+  }
+  {
+    const dog = people.find(p => p.isPet && (p.petSizes || {}).type === 'dog'), cat = people.find(p => p.isPet && (p.petSizes || {}).type === 'cat');
+    let res = 'no dog/cat';
+    if (dog && cat) {
+      currentPersonId = dog.id; nav('profile'); await sleep(250);
+      const shopBtnShown = vis(document.getElementById('pf-btn-shop')), buyHidden = !vis(document.getElementById('pf-btn-buysize'));
+      document.getElementById('pf-btn-shop').click(); await sleep(200);
+      setv('shop-store', 'Ruffwear'); renderShop(); await sleep(60);
+      const st = document.getElementById('shop-sizes').innerText.replace(/\s+/g, ' ');
+      const dogOk = /Harness/i.test(st) && /Collar/i.test(st) && (dog.petSizes.harness ? st.includes(dog.petSizes.harness) : true) && !/Shirt|Pants|Hoodie/i.test(st) && /girth/i.test(st);
+      currentPersonId = cat.id; nav('what-size'); await sleep(150);
+      const catHidden = !vis(document.getElementById('ws-cat'));
+      setv('ws-brand', ''); calcWhatSize(); await sleep(60);
+      const wt = document.getElementById('ws-result').innerText.replace(/\s+/g, ' ');
+      const catOk = /pet sizes/i.test(wt) && /Weight/.test(wt) && !/No (shirt|shoes|pants) size/i.test(wt);
+      res = { shopBtnShown, buyHidden, dogOk, st: st.slice(0, 120), catHidden, catOk, wt: wt.slice(0, 120) };
+      ok('pets.shop_and_whatsize_show_pet_sizes', shopBtnShown && buyHidden && dogOk && catHidden && catOk, JSON.stringify(res));
+    } else ok('pets.shop_and_whatsize_show_pet_sizes', false, res);
+    setv('shop-store', ''); setv('ws-brand', ''); nav('home'); await sleep(150);
+  }
+
   // ---------- Early-access signup really sends ----------
   if (typeof submitEarlyAccess === 'function') {
     const _f = window.fetch; let sent = null;

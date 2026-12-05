@@ -38,6 +38,10 @@ women's shoes and women's dress sizes (0–20), photos (add, show, in the backup
 Home group filter cleared when that group is deleted, swipe-to-delete (touch-friendly, asks first, a swipe never opens the
 profile, a cancelled drag doesn't leave the card half-open), Fit DNA custom presets (create, reopen filled in, rename, apply,
 no duplicate names, delete asks first), and deleting someone who is in groups and was handed clothes.
+Added 2026-12-05 (#69/#70): Shop Mode sizes up/down every kind of size by brand fit (4T→5T, 5T→6, kids 10→12, 10 Husky,
+Youth L (14)→Youth XL, 12-18M→18-24M, Girls 12, 3XLT→4XLT, 2X→3X, M Petite→L Petite, XL Tall→XXL Tall, 18W→20W, women's 8→10,
+Patagonia sizes down), shoes never move, a size it can't adjust says so in the box, unknown brands say so; What Size? uses
+the same rules; pets get Shop Mode with their own sizes (collar, harness…) and What Size? shows pet sizes (no clothing picker).
 
 Run from the repo root:
 
