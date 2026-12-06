@@ -44,6 +44,12 @@ Patagonia sizes down), shoes never move, a size it can't adjust says so in the b
 the same rules; pets get Shop Mode with their own sizes (collar, harness…) and What Size? shows pet sizes (no clothing picker).
 Added 2026-12-05 (#36, option A): no Pro license keys anywhere in the page (and no key pop-up), an old saved key is
 ignored and cleared, nothing is locked, and "Pro" entry points open the early-access signup.
+Added 2026-12-06: the bell number on Home matches the Alerts list, tapping an alert opens the right screen (no sizes → Edit,
+birthday → Gift view), × hides an alert for good (badge drops, still gone after leaving), Enter/Go in pop-ups (next box, then
+the main button: New Group, Add to Wishlist, Log Size Update), Fit DNA ↗ apply-to-others (no pets, saved, tap again removes),
+the Brand Catalog count tells the truth with no brand listed twice, every kind of profile (me, partner, teen, baby, grandparent,
+dog, cat) has no "undefined"/"NaN" and nothing off the edge, turning the phone sideways and back (one tab bar at the bottom,
+open pop-up still fits, 812×375 / 568×320 / 320×568), and Settings → Reset asks first then wipes everything (incl. font style).
 
 Run from the repo root:
 

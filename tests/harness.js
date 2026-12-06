@@ -944,6 +944,129 @@ async () => {
     setv('shop-store', ''); setv('ws-brand', ''); nav('home'); await sleep(150);
   }
 
+  // ---------- Added 2026-12-06: alerts, Enter in pop-ups, preset sharing, brand count, every profile type, rotation, Reset ----------
+  // Alerts: the bell number on Home matches the list; tapping an alert goes somewhere useful; × hides it for good (badge drops, stays gone)
+  {
+    const nos = { id: 'alertnosz', name: 'No Size Nan', rel: 'Other', av: 'N', avClass: 'av-bl', shirt: '', pants: '', shoes: '', hoodie: '' };
+    const soon = new Date(Date.now() + 3 * 864e5);
+    const bdp = { id: 'alertbday', name: 'Bday Bea', rel: 'Friend', av: 'B', avClass: 'av-gr', shirt: 'M', pants: '8', shoes: '7', hoodie: '', birthday: `1990-${String(soon.getMonth() + 1).padStart(2, '0')}-${String(soon.getDate()).padStart(2, '0')}` };
+    const rsBefore = JSON.stringify(reminderSettings);
+    Object.assign(reminderSettings, { bday: true, bdayDays: 14, stale: true, growth: true });
+    people.push(nos, bdp); saveData();
+    nav('home'); await sleep(250);
+    const badgeHome = +document.getElementById('bell-badge').textContent || 0;
+    nav('alerts'); await sleep(250);
+    const rows = () => [...document.querySelectorAll('#alerts-list .alert-item')];
+    const n0 = rows().length;
+    const go = async re => { nav('alerts'); await sleep(200); const r = rows().find(a => re.test(a.innerText)); r?.querySelector('[onclick*=handleAlertAction]')?.click(); await sleep(350); return !!r; };
+    const staleRow = await go(/No Size Nan has no sizes/);
+    const staleOk = staleRow && currentScreen === 'add' && document.getElementById('add-name').value === 'No Size Nan' && /Edit/i.test(document.getElementById('add-title').textContent);
+    editingPersonId = null;
+    const bdRow = await go(/Bday Bea's birthday/);
+    const bdOk = bdRow && currentScreen === 'gift-detail' && currentPersonId === bdp.id;
+    nav('alerts'); await sleep(200);
+    const target = rows().find(a => /No Size Nan/.test(a.innerText));
+    target?.querySelector('.alert-dismiss')?.click(); await sleep(250);
+    const n1 = rows().length, badge1 = +document.getElementById('bell-badge').textContent || 0;
+    nav('home'); await sleep(200); const badge2 = +document.getElementById('bell-badge').textContent || 0;
+    nav('alerts'); await sleep(250);
+    const stillGone = !rows().some(a => /No Size Nan/.test(a.innerText));
+    ok('alerts.badge_matches_and_actions_work', badgeHome === n0 && staleOk && bdOk && n1 === n0 - 1 && badge1 === n1 && badge2 === n1 && stillGone,
+      `homeBadge:${badgeHome} list:${n0} staleOpensEdit:${staleOk} bdayOpensGift:${bdOk} afterX:${n1} badgeAfterX:${badge1}/${badge2} staysGone:${stillGone}`);
+    people = people.filter(p => p !== nos && p !== bdp); reminderSettings = JSON.parse(rsBefore); saveData(); nav('home'); await sleep(150);
+  }
+  // Enter/Go on the keyboard in pop-ups: moves to the next box, and on the last box does the main action
+  {
+    const enter = el => { el.focus(); el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); };
+    const res = {};
+    nav('groups'); await sleep(200);
+    openModal('modal-add-group'); await sleep(150); setv('group-name', 'Enter Key Club'); enter(document.getElementById('group-name')); await sleep(300);
+    const eg = groups.find(g => g.name === 'Enter Key Club');
+    res.group = !!eg && !document.getElementById('modal-add-group').classList.contains('show');
+    const em = P('Emma'); currentPersonId = em.id; nav('profile'); await sleep(250);
+    const wl = (em.wishlist || []).length;
+    openModal('modal-wish'); await sleep(150); setv('wish-item', 'Rain jacket'); enter(document.getElementById('wish-item')); await sleep(80);
+    res.wishMoves = document.activeElement && document.activeElement.id === 'wish-store';
+    setv('wish-store', 'Target'); enter(document.getElementById('wish-store')); await sleep(80); setv('wish-price', '25'); enter(document.getElementById('wish-price')); await sleep(300);
+    res.wishSaved = (em.wishlist || []).length === wl + 1 && (stored().people.find(p => p.id === em.id).wishlist || []).some(w => w.item === 'Rain jacket');
+    const gl = (em.growth || []).length;
+    initGrowthModal(); await sleep(150);
+    setv('gr-shirt', '6'); enter(document.getElementById('gr-shirt')); await sleep(80);
+    res.growthMoves = document.activeElement && document.activeElement.id === 'gr-pants';
+    closeModal('modal-growth');
+    res.growthNotSavedEarly = (em.growth || []).length === gl;
+    if (eg) { groups = groups.filter(g => g !== eg); saveData(); }
+    if (em.wishlist) { em.wishlist = em.wishlist.filter(w => w.item !== 'Rain jacket'); saveData(); }
+    ok('keyboard.enter_in_popups', Object.values(res).every(Boolean), JSON.stringify(res));
+  }
+  // Fit DNA ↗ "apply to others": lists people (no pets, not the person you're on), Apply gives them the preset (saved), tapping again takes it off
+  {
+    const mike = P('Mike'), mason = P('Mason');
+    currentPersonId = mike.id; nav('profile'); await sleep(250);
+    const pre = FIT_DNA_PRESETS[0]; const had = pre.ids.every(id => (mike.fitDna || []).includes(id));
+    if (!had) { applyFitDnaPreset(pre.id); await sleep(200); }
+    document.querySelector('[onclick*="openPresetSync"]')?.click(); await sleep(250);
+    const open = document.getElementById('modal-preset-sync').classList.contains('show');
+    const rowsTxt = [...document.querySelectorAll('#ps-people-list > div')].map(d => d.innerText);
+    const listOk = rowsTxt.some(t => /Mason/.test(t)) && !rowsTxt.some(t => /\bMike\b|\bMax\b|Whiskers/.test(t));
+    const masonBtn = () => [...document.querySelectorAll('#ps-people-list > div')].find(d => /Mason/.test(d.innerText))?.querySelector('button');
+    const mBefore = [...(mason.fitDna || [])];
+    masonBtn()?.click(); await sleep(150);
+    const applied = pre.ids.every(id => ((stored().people.find(p => p.id === mason.id) || {}).fitDna || []).includes(id)) && /Applied/.test(masonBtn()?.textContent || '');
+    closeModal('modal-preset-sync'); document.querySelector('[onclick*="openPresetSync"]')?.click(); await sleep(200);
+    const reopenShows = /Applied/.test(masonBtn()?.textContent || '');
+    masonBtn()?.click(); await sleep(150);
+    const removed = !pre.ids.every(id => ((stored().people.find(p => p.id === mason.id) || {}).fitDna || []).includes(id));
+    closeModal('modal-preset-sync');
+    mason.fitDna = mBefore; if (!had) { mike.fitDna = (mike.fitDna || []).filter(id => !pre.ids.includes(id)); } saveData();
+    ok('fitdna.preset_apply_to_others', open && listOk && applied && reopenShows && removed, `open:${open} list:${listOk} applied:${applied} reopenShowsApplied:${reopenShows} tapAgainRemoves:${removed}`);
+  }
+  // Settings "Brand Catalog — N brands" tells the truth (it said 71)
+  {
+    nav('settings'); await sleep(200);
+    const lbl = [...document.querySelectorAll('#screen-settings .set-sub')].map(e => e.textContent).find(t => /brands/i.test(t)) || '';
+    nav('brands'); await sleep(250);
+    const names = [...document.querySelectorAll('#brand-list .brand-name')].map(e => e.textContent.trim().toLowerCase());
+    const dups = names.filter((n, i) => names.indexOf(n) !== i);
+    ok('settings.brand_count_true_no_duplicate_brands', parseInt(lbl, 10) === names.length && names.length > 0 && dups.length === 0, `label:"${lbl}" shown:${names.length} duplicates:${dups.join(',')}`);
+    nav('home'); await sleep(150);
+  }
+  // Every kind of profile (me, partner, teen, baby, grandparent, dog, cat): no "undefined"/"NaN"/"null", no empty section titles, nothing off the edge
+  {
+    const bad = [];
+    for (const who of [people.find(p => p.isSelf), P('Mike'), P('Mason'), P('Baby Noah'), P('Grandpa Lou'), P('Max'), P('Whiskers')]) {
+      if (!who) { bad.push('missing'); continue; }
+      currentPersonId = who.id; nav('profile'); await sleep(650);
+      const root = document.getElementById('screen-profile'); const tx = root.innerText;
+      if (/\bundefined\b|\bNaN\b|\bnull\b|\[object/.test(tx)) bad.push(who.name + ':' + (tx.match(/.{0,20}(undefined|NaN|null|\[object).{0,10}/) || [''])[0]);
+      const wide = [...root.querySelectorAll('*')].filter(e => e.offsetParent !== null && e.getBoundingClientRect().right > innerWidth + 2 && !e.closest('[style*=overflow-x],[class*=scroll],[class*=chips]'));
+      if (wide.length) bad.push(who.name + ':wide ' + (wide[0].id || wide[0].className));
+      if (!new RegExp(who.name.split(' ')[0]).test(tx)) bad.push(who.name + ':name not shown');
+    }
+    ok('profile.every_type_clean', bad.length === 0, bad.join(' ; '));
+    nav('home'); await sleep(150);
+  }
+  // Turning the phone sideways and back: one tab bar, still at the bottom, nothing wider than the screen, an open pop-up still fits
+  {
+    const fr = await openFrame(375, 812); const fw = fr.contentWindow, fd = fr.contentDocument; const out = [];
+    try {
+      fw.eval(`currentPersonId=${JSON.stringify(P('Mason').id)};nav('profile')`); await sleep(400);
+      fw.eval(`openModal('modal-wish')`); await sleep(250);
+      for (const [w, h] of [[812, 375], [375, 812], [568, 320], [320, 568]]) {
+        fr.style.width = w + 'px'; fr.style.height = h + 'px'; await sleep(450);
+        const bars = [...fd.querySelectorAll('.tab-bar')].filter(e => e.offsetParent !== null);
+        const r = bars[0] && bars[0].getBoundingClientRect();
+        const sheet = fd.querySelector('#modal-wish .modal-sheet').getBoundingClientRect();
+        if (bars.length !== 1) out.push(`${w}x${h}: ${bars.length} tab bars`);
+        else if (r.bottom > h + 1 || r.bottom < h - 90) out.push(`${w}x${h}: tab bar at ${Math.round(r.top)}-${Math.round(r.bottom)}`);
+        if (fd.documentElement.scrollWidth > w + 1) out.push(`${w}x${h}: page ${fd.documentElement.scrollWidth} wide`);
+        if (sheet.right > w + 1 || sheet.left < -1 || sheet.width < 200) out.push(`${w}x${h}: pop-up ${Math.round(sheet.left)}-${Math.round(sheet.right)}`);
+      }
+    } catch (e) { out.push('error ' + e.message); }
+    fr.remove();
+    ok('layout.rotate_back_and_forth', out.length === 0, out.join(' ; '));
+  }
+
   // ---------- Early-access signup really sends ----------
   if (typeof submitEarlyAccess === 'function') {
     const _f = window.fetch; let sent = null;
@@ -961,6 +1084,27 @@ async () => {
       setv('early-access-email', 'tester2@example.com'); await submitEarlyAccess(); await sleep(150);
       ok('signup.offline_not_marked_done', !localStorage.getItem('SK_EARLY_ACCESS') && /connection/i.test(toastText()), toastText());
     } finally { window.fetch = _f; localStorage.removeItem('SK_EARLY_ACCESS'); try { closeModal('modal-early-access'); } catch (e) {} }
+  }
+
+  // Settings → Reset everything: asks first (Cancel keeps everything), then wipes people, groups, settings, font and theme for real
+  {
+    const backup = {}; Object.keys(localStorage).forEach(k => backup[k] = localStorage.getItem(k));
+    const cnt = people.length, gcnt = groups.length;
+    applyTheme('rose'); applyFontPair((FONT_PAIRS[1] || FONT_PAIRS[0]).id); reminderSettings.seasonal = true; saveData();
+    nav('settings'); await sleep(200);
+    const row = [...document.querySelectorAll('#screen-settings .set-row')].find(r => r.getAttribute('onclick') === 'clearData()');
+    row?.click(); await sleep(200);
+    const asked = document.getElementById('modal-confirm').classList.contains('show');
+    closeConfirm(false); await sleep(150);
+    const kept = people.length === cnt && stored().people.length === cnt;
+    row?.click(); await sleep(200); closeConfirm(true); await sleep(500);
+    const s = stored();
+    const wiped = people.length === 0 && groups.length === 0 && !(s.people || []).length && currentScreen === 'onboard' && currentTheme === 'charcoal' && currentFontPair === FONT_PAIRS[0].id && !reminderSettings.seasonal;
+    const detail = `asked:${asked} cancelKeeps:${kept} wiped:${wiped} people:${people.length} screen:${currentScreen} theme:${currentTheme} font:${currentFontPair}/${FONT_PAIRS[0].id} seasonal:${reminderSettings.seasonal}`;
+    // put everything back for the rest of the run
+    localStorage.clear(); Object.entries(backup).forEach(([k, v]) => localStorage.setItem(k, v));
+    loadData(); applyTheme('charcoal'); applyFontPair(FONT_PAIRS[0].id); reminderSettings.seasonal = false; saveData(); nav('home'); await sleep(200);
+    ok('settings.reset_asks_then_wipes_everything', asked && kept && wiped && people.length === cnt && groups.length === gcnt, detail + ` restored:${people.length}/${cnt}`);
   }
 
   ok('console.no_errors', errs.length === 0, errs.slice(0, 6).join(' | '));
