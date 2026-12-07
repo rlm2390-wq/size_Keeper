@@ -50,6 +50,12 @@ the main button: New Group, Add to Wishlist, Log Size Update), Fit DNA ↗ apply
 the Brand Catalog count tells the truth with no brand listed twice, every kind of profile (me, partner, teen, baby, grandparent,
 dog, cat) has no "undefined"/"NaN" and nothing off the edge, turning the phone sideways and back (one tab bar at the bottom,
 open pop-up still fits, 812×375 / 568×320 / 320×568), and Settings → Reset asks first then wipes everything (incl. font style).
+Added 2026-12-07: a 60-letter name in an alert wraps and its × stays on screen (#76), the More menu has a visible × (#77),
+your own profile set up with an age opens Edit with the age (not a made-up birthday), Save keeps it, a real birthday replaces it (#78),
+Scan Tag never shows a made-up scan result, keyboard-only use (every tappable row/card/icon on Home, Settings, Alerts and the More
+menu can be reached with Tab and opened with Enter), focus moves into a pop-up and back to where you were when it closes,
+Size Converter keeps its answer after Enter/Go, and 55 hidden (Vault) people are all in the Vault and never shown on Home,
+Who wears?, Gift mode, Family, Shopping list, Alerts, a group's page/count or the Copy Sizes To list.
 
 Run from the repo root:
 

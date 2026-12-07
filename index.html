@@ -397,8 +397,8 @@ body{background:#111;display:flex;align-items:center;justify-content:center;font
 .alert-item{background:var(--bg2);border:1px solid rgba(255,255,255,0.05);border-radius:var(--r);
   padding:14px;margin-bottom:8px;display:flex;gap:12px;align-items:flex-start;}
 .alert-icon{font-size:20px;flex-shrink:0;}
-.alert-title{font-size:13px;font-weight:700;color:var(--off);}
-.alert-sub{font-size:11px;font-family:var(--fm);color:var(--muted);margin-top:2px;}
+.alert-title{font-size:13px;font-weight:700;color:var(--off);overflow-wrap:anywhere;}
+.alert-sub{font-size:11px;font-family:var(--fm);color:var(--muted);margin-top:2px;overflow-wrap:anywhere;}
 .alert-dismiss{margin-left:auto;font-size:18px;color:var(--bg4);cursor:pointer;flex-shrink:0;padding:0 4px;}
 
 /* ── TOGGLE ── */
@@ -600,6 +600,7 @@ body.theme-ice{--bg:#0e1418;--bg2:#141c24;--bg3:#1c2830;--bg4:#28363e;--off:#e8f
   <!-- ══════════ MORE MENU ══════════ -->
   <div class="modal-overlay" id="modal-more" onclick="if(event.target===this)closeModal('modal-more')">
     <div class="modal-sheet">
+      <button class="modal-x" type="button" aria-label="Close" onclick="closeModal('modal-more')">×</button>
       <div class="modal-handle"></div>
       <div class="modal-title" style="margin-bottom:16px;">More</div>
       <div style="display:flex;flex-direction:column;gap:6px;">
@@ -1228,7 +1229,7 @@ body.theme-ice{--bg:#0e1418;--bg2:#141c24;--bg3:#1c2830;--bg4:#28363e;--off:#e8f
           <div class="set-row" onclick="openModal('modal-converter')"><div class="set-ic" style="background:rgba(200,160,64,0.15);"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#c8a040" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg></div><div><div class="set-lbl">Size Converter</div><div class="set-sub">US / EU / UK / JP</div></div><div class="set-chev"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></div></div>
           <div class="set-row" onclick="nav('ai-analyze')"><div class="set-ic" style="background:rgba(155,89,182,0.15);"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9b59b6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a10 10 0 1 0 10 10"/><path d="M12 8v4l3 3"/><circle cx="18" cy="6" r="4" fill="#9b59b6" opacity=".3"/><line x1="18" y1="4" x2="18" y2="8"/><line x1="16" y1="6" x2="20" y2="6"/></svg></div><div><div class="set-lbl">AI Analyze</div><div class="set-sub">Read tags · Predict sizes</div></div><div class="set-chev"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></div></div>
           <div class="set-row" onclick="nav('reminder-settings')"><div class="set-ic" style="background:rgba(46,204,113,0.15);"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2ecc71" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></div><div><div class="set-lbl">Reminders</div><div class="set-sub">Birthday & size check alerts</div></div><div class="set-chev"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></div></div>
-          <div class="set-row" onclick="nav('scan')"><div class="set-ic" style="background:rgba(200,160,64,0.15);"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#c8a040" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg></div><div><div class="set-lbl">Scan Tag</div><div class="set-sub">Scan clothing tags</div></div><div class="set-chev"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></div></div>
+          <div class="set-row" onclick="nav('scan')"><div class="set-ic" style="background:rgba(200,160,64,0.15);"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#c8a040" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg></div><div><div class="set-lbl">Scan Tag</div><div class="set-sub">Coming soon · early access</div></div><div class="set-chev"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></div></div>
           <div class="set-row" onclick="nav('groups')"><div class="set-ic" style="background:rgba(155,89,182,0.15);"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9b59b6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></div><div><div class="set-lbl">Groups</div><div class="set-sub">Organize people</div></div><div class="set-chev"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></div></div>
         </div>
         <div class="set-sec">
@@ -1555,13 +1556,12 @@ body.theme-ice{--bg:#0e1418;--bg2:#141c24;--bg3:#1c2830;--bg4:#28363e;--off:#e8f
       </div>
       <div class="scroll-c" style="padding:16px;text-align:center;">
         <div class="scan-vf">
-          <div class="scan-line"></div>
           <div class="scan-corner tl"></div><div class="scan-corner tr"></div>
           <div class="scan-corner bl"></div><div class="scan-corner br"></div>
-          <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-family:var(--fm);color:var(--mid);">Point at clothing tag</div>
+          <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-family:var(--fm);color:var(--mid);">Coming soon</div>
         </div>
-        <div style="font-size:13px;font-family:var(--fm);color:var(--muted);margin-bottom:20px;">Hold camera steady over the size label</div>
-        <button class="btn-pri" style="max-width:300px;margin:0 auto;" onclick="simulateScan()">Simulate Scan</button>
+        <div style="font-size:13px;font-family:var(--fm);color:var(--muted);margin-bottom:20px;line-height:1.6;">Tag scanning isn't ready yet. Join early access and we'll let you know when you can point your camera at a size label.</div>
+        <button class="btn-pri" style="max-width:300px;margin:0 auto;" onclick="openEarlyAccess()">Join Early Access →</button>
         <div id="scan-result" style="margin-top:16px;"></div>
       </div>
     </div>
@@ -2090,9 +2090,22 @@ function nav(target) {
 // Tabs (and switches) work from a keyboard / screen reader: Enter or Space taps them
 document.addEventListener('keydown', function(ev) {
   const t = ev.target;
-  if (!t || !t.classList || !(t.classList.contains('tab') || t.classList.contains('toggle'))) return;
+  if (!t || !t.classList || ev.defaultPrevented) return;
+  const tappable = t.classList.contains('tab') || t.classList.contains('toggle') ||
+    (t.getAttribute('role') === 'button' && t.hasAttribute('onclick') && !/^(BUTTON|A|INPUT|SELECT|TEXTAREA)$/.test(t.tagName));
+  if (!tappable) return;
   if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); t.click(); }
 });
+// Rows, cards and icons you tap (they are <div>s) can also be reached with Tab and read as buttons
+function skFocusableTaps() {
+  document.querySelectorAll('[onclick]:not(button):not(a):not(input):not(select):not(textarea):not(.modal-overlay):not([tabindex])').forEach(e => {
+    if (/^\s*event\.stopPropagation\(\);?\s*$/.test(e.getAttribute('onclick') || '')) return;
+    e.setAttribute('tabindex', '0');
+    if (!e.hasAttribute('role')) e.setAttribute('role', 'button');
+  });
+}
+try { new MutationObserver(skFocusableTaps).observe(document.documentElement, { childList: true, subtree: true }); } catch (e) {}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', skFocusableTaps); else skFocusableTaps();
 function switchTab(target) {
   nav(target); // nav() handles tab highlight already
 }
@@ -2119,11 +2132,26 @@ function closeConfirm(ok) {
 
 function openModal(id) {
   const el = document.getElementById(id);
-  if (el) el.classList.add('show');
+  if (!el) return;
+  const wasOpen = el.classList.contains('show');
+  el.classList.add('show');
+  // Keyboard users: move focus into the pop-up (without scrolling or opening the phone keyboard), remember where they were
+  if (!wasOpen) {
+    const ae = document.activeElement;
+    el._skReturnFocus = ae && ae !== document.body && !el.contains(ae) ? ae : null;
+    const sheet = el.querySelector('.modal-sheet');
+    if (sheet) { if (!sheet.hasAttribute('tabindex')) sheet.setAttribute('tabindex', '-1'); try { sheet.focus({ preventScroll: true }); } catch (e) {} }
+  }
 }
 function closeModal(id) {
   const el = document.getElementById(id);
-  if (el) el.classList.remove('show');
+  if (el) {
+    const wasOpen = el.classList.contains('show');
+    el.classList.remove('show');
+    // Put focus back where it was before the pop-up opened (only if it is still on screen and focus was inside the pop-up)
+    const back = el._skReturnFocus; el._skReturnFocus = null;
+    if (wasOpen && back && back.isConnected && back.offsetParent !== null && (el.contains(document.activeElement) || document.activeElement === document.body)) { try { back.focus({ preventScroll: true }); } catch (e) {} }
+  }
   // Backing out of "Rename group" must not leave the form in rename mode (next "New" would rename instead)
   if (id === 'modal-add-group') { editingGroupId = null; const gn = document.getElementById('group-name'); if (gn) gn.value = ''; }
 }
@@ -2371,6 +2399,19 @@ function setupAddForm() {
   document.getElementById('add-hat').value = p?.hat || '';
   document.getElementById('add-ring').value = p?.ring || '';
   document.getElementById('add-bday').value = p?.birthday || '';
+  // Age typed instead of a birthday: edit shows the age (not a made-up date) and an empty Birthday box
+  {
+    const approx = !!(p && p.bdayApprox && p.birthday && !(p.isPet || p.rel === 'Pet'));
+    const ageEl = document.getElementById('add-age'), ageLbl = document.querySelector('#age-row .inp-lbl'), bdLbl = document.querySelector('#bday-row .inp-lbl');
+    if (ageEl) ageEl.value = approx ? String(ageYears(p.birthday)) : '';
+    if (ageLbl) ageLbl.textContent = (isSelfSetup || p?.isSelf) ? 'Your age' : 'Age';
+    if (bdLbl) bdLbl.textContent = approx ? 'Birthday (optional — or keep just the age)' : 'Birthday';
+    if (approx) {
+      document.getElementById('add-bday').value = '';
+      if (ageRow) ageRow.style.display = 'block';
+      if (bdayRow) bdayRow.style.display = 'block';
+    }
+  }
   document.getElementById('add-fitnotes').value = p?.fitNotes?.join(', ') || '';
   document.getElementById('add-delete-wrap').style.display = p ? 'block' : 'none';
   const vt = document.getElementById('vault-toggle');
@@ -2489,7 +2530,8 @@ function savePerson() {
   const name = skCleanText(document.getElementById('add-name').value.replace(/[\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF\u00AD]/g, '').trim()).slice(0, 60).trim();
   if (!name || !name.replace(/[\s\u200C\u200D\u034F\u115F\u1160\u3164\uFFA0]/g, '')) { showToast('Enter a name'); return; }
   const _ageEl = document.getElementById('add-age'), _ageRow = document.getElementById('age-row');
-  const _ageUsed = !!(_ageEl && _ageEl.value && _ageRow && _ageRow.style.display !== 'none' && selectedRel !== 'Pet');
+  const _bdTyped = !!(document.getElementById('add-bday')?.value) && document.getElementById('bday-row')?.style.display !== 'none';
+  const _ageUsed = !!(_ageEl && _ageEl.value && _ageRow && _ageRow.style.display !== 'none' && selectedRel !== 'Pet' && !_bdTyped);
   if (_ageUsed) {
     const _a = parseInt(_ageEl.value, 10);
     if (!(_a > 0 && _a < 120)) { showToast('Enter an age between 1 and 119'); return; }
@@ -2542,8 +2584,10 @@ function savePerson() {
       // If self-setup with age field, convert to approximate birthday
       const ageEl = document.getElementById('add-age');
       const bdayEl = document.getElementById('add-bday');
-      if (ageEl && ageEl.value && ageEl.closest('#age-row')?.style.display !== 'none') {
+      if (_ageUsed) {
         const age = parseInt(ageEl.value);
+        // Same age as before: keep the saved approximate date instead of moving it to today
+        if (existing?.bdayApprox && existing.birthday && ageYears(existing.birthday) === age) return existing.birthday;
         if (age > 0 && age < 120) {
           const d = new Date();
           d.setFullYear(d.getFullYear() - age);
@@ -3558,7 +3602,7 @@ function renderGroups() {
       <div class="av av-pu" style="font-size:20px;">${g.emoji}</div>
       <div style="flex:1;">
         <div style="font-size:15px;font-weight:700;color:var(--off);overflow-wrap:anywhere;">${g.name}</div>
-        <div style="font-size:11px;font-family:var(--fm);color:var(--muted);">${(n => n + (n === 1 ? ' member' : ' members'))(people.filter(p=>(p.groupIds||[]).includes(g.id)).length)}</div>
+        <div style="font-size:11px;font-family:var(--fm);color:var(--muted);">${(n => n + (n === 1 ? ' member' : ' members'))(people.filter(p=>!p.vault&&(p.groupIds||[]).includes(g.id)).length)}</div>
       </div>
       <div style="display:flex;gap:8px;align-items:center;">
         <span style="font-size:12px;font-weight:600;color:var(--muted);font-family:var(--fm);cursor:pointer;padding:4px 8px;"
@@ -4161,7 +4205,7 @@ function renderGroupDetail() {
   const g = groups.find(x => x.id === currentGroupId);
   if (!g) return;
   document.getElementById('gd-title').textContent = g.emoji + ' ' + g.name;
-  const members = people.filter(p => (p.groupIds||[]).includes(g.id));
+  const members = people.filter(p => !p.vault && (p.groupIds||[]).includes(g.id));
   // Completeness stats strip
   const gdStats = document.getElementById('gd-stats');
   if (gdStats && members.length) {
@@ -4247,7 +4291,7 @@ function openCopySizesModal() {
   const hasSizes = sizeFields.some(f => src[f]);
   if (!hasSizes) { showToast('No sizes to copy'); return; }
   document.getElementById('copy-sizes-sub').textContent = `Copy ${src.name}'s sizes to another person`;
-  const targets = people.filter(p => p.id !== src.id && !p.isPet);
+  const targets = people.filter(p => p.id !== src.id && !p.isPet && !p.vault);
   const list = document.getElementById('copy-sizes-list');
   if (!targets.length) {
     list.innerHTML = '<div style="font-size:13px;font-family:var(--fm);color:var(--muted);">No other people to copy to.</div>';
@@ -4558,24 +4602,9 @@ function calcWhatSize() {
 // ══════════════════════════════════════════════════
 // SCAN
 // ══════════════════════════════════════════════════
-const FAKE_PRODUCTS = [
-  {brand:'Nike',name:'Dri-FIT Tee',size:'L',note:'Nike runs small — check if M works better'},
-  {brand:'Zara',name:'Slim Blazer',size:'M',note:'Zara runs narrow — size up if broad shoulders'},
-  {brand:"Levi's",name:'511 Slim Jeans',size:'32x32',note:'True to size for 511 model'},
-  {brand:'Patagonia',name:'Better Sweater',size:'L',note:'Patagonia fleece runs large — consider M'},
-];
 function simulateScan() {
-  const prod = FAKE_PRODUCTS[Math.floor(Math.random()*FAKE_PRODUCTS.length)];
-  const p = people.find(x => x.id === currentPersonId);
-  const match = p ? (p.shirt === prod.size || p.hoodie === prod.size ? '✅ Matches saved size' : '⚠️ Check against saved sizes') : '— No person selected';
-  document.getElementById('scan-result').innerHTML = `
-    <div style="background:var(--bg2);border:1px solid rgba(255,255,255,0.06);border-radius:var(--r);padding:16px;text-align:left;">
-      <div style="font-size:11px;font-family:var(--fm);color:var(--muted);margin-bottom:6px;">SCANNED</div>
-      <div style="font-size:16px;font-weight:800;color:var(--off);">${prod.brand} ${prod.name}</div>
-      <div style="font-size:24px;font-weight:800;color:var(--steelL);margin:8px 0;">${prod.size}</div>
-      <div style="font-size:12px;font-family:var(--fm);color:var(--muted);margin-bottom:8px;">${prod.note}</div>
-      <div style="font-size:13px;font-weight:700;color:var(--green);">${match}</div>
-    </div>`;
+  // Tag scanning isn't built yet: never show a made-up scan result
+  openEarlyAccess();
 }
 
 // ══════════════════════════════════════════════════
@@ -4700,7 +4729,7 @@ function renderAlerts() {
   wrap.innerHTML = deduped.map((a, i) =>
     `<div class="alert-item" id="alert-${i}" style="border-left:3px solid ${a.color||'var(--steelL)'};">
       <div class="alert-icon">${a.icon}</div>
-      <div style="flex:1;cursor:${a.action?'pointer':'default'};" onclick="handleAlertAction(${i})">
+      <div style="flex:1;min-width:0;cursor:${a.action?'pointer':'default'};" onclick="handleAlertAction(${i})">
         <div class="alert-title">${a.title}</div>
         <div class="alert-sub">${a.sub}</div>
       </div>

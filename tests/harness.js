@@ -1067,6 +1067,138 @@ async () => {
     ok('layout.rotate_back_and_forth', out.length === 0, out.join(' ; '));
   }
 
+  // ---------- 2026-12-07 ----------
+  const saveBtn = () => [...document.querySelectorAll('#screen-add button')].find(b => b.textContent.trim() === 'Save');
+  // #76 A 60-letter name with no spaces in an alert wraps; the alert and its × stay on screen
+  {
+    const nm = 'A'.repeat(60); const tmp = { ...JSON.parse(JSON.stringify(P('Uncle Ray'))), id: 'plong' + Date.now(), name: nm, shirt: '', pants: '', shoes: '', hoodie: '', groupIds: [] };
+    const _st = reminderSettings.stale; reminderSettings.stale = true; people.push(tmp); saveData(); localStorage.removeItem('SK_ALERTS_DISMISSED');
+    nav('alerts'); await sleep(350);
+    const item = [...document.querySelectorAll('#alerts-list .alert-item')].find(e => e.textContent.includes(nm.slice(0, 30)));
+    const r = item && item.getBoundingClientRect(); const x = item && item.querySelector('.alert-dismiss').getBoundingClientRect();
+    const sw = document.getElementById('screen-alerts').scrollWidth;
+    ok('alerts.long_name_wraps_dismiss_on_screen', !!item && r.right <= innerWidth + 1 && x.right <= innerWidth + 1 && x.left >= 0 && x.width > 0 && sw <= innerWidth + 1,
+      item ? `alert ${Math.round(r.left)}-${Math.round(r.right)} ×:${Math.round(x.left)}-${Math.round(x.right)} screen:${sw}` : 'alert not found: ' + document.getElementById('alerts-list').innerText.slice(0, 120));
+    people.splice(people.indexOf(tmp), 1); reminderSettings.stale = _st; saveData(); nav('home'); await sleep(150);
+  }
+  // #77 The More menu has a visible × that closes it (like every other pop-up)
+  {
+    document.getElementById('tab-more')?.click(); await sleep(300);
+    const m = document.getElementById('modal-more'); const opened = m.classList.contains('show');
+    const x = [...m.querySelectorAll('.modal-x, button')].find(b => b.offsetParent !== null && /^(×|✕|Close)$/.test(b.textContent.trim()));
+    const r = x && x.getBoundingClientRect();
+    const onScreen = !!r && r.width >= 24 && r.height >= 24 && r.right <= innerWidth && r.top >= 0 && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === x;
+    x?.click(); await sleep(250);
+    ok('more_menu.visible_close_button', opened && onScreen && !m.classList.contains('show'), `opened:${opened} x:${!!x} onScreen:${onScreen} closed:${!m.classList.contains('show')}`);
+    closeModal('modal-more');
+  }
+  // #78 Self profile set up with an age: Edit shows the age (not an invented birthday); Save keeps it; typing a real birthday replaces it
+  {
+    const me = people.find(p => p.isSelf); const keep = { birthday: me.birthday, bdayApprox: me.bdayApprox }; const out = [];
+    if (!me.bdayApprox) out.push('setup age not approximate');
+    editingPersonId = me.id; nav('add'); await sleep(350);
+    const ageRow = document.getElementById('age-row'), bdRow = document.getElementById('bday-row');
+    const ageShown = ageRow.offsetParent !== null && document.getElementById('add-age').value === String(ageYears(me.birthday));
+    const bdShown = document.getElementById('add-bday').value;
+    if (!ageShown) out.push(`age box shown:${ageRow.offsetParent !== null} value:"${document.getElementById('add-age').value}"`);
+    if (bdShown) out.push('birthday box shows ' + bdShown);
+    if (bdRow.offsetParent === null) out.push('no way to enter a real birthday');
+    saveBtn()?.click(); await sleep(450);
+    const me2 = people.find(p => p.isSelf);
+    if (me2.birthday !== keep.birthday || !me2.bdayApprox) out.push(`save changed it: ${me2.birthday} approx:${me2.bdayApprox}`);
+    editingPersonId = me.id; nav('add'); await sleep(350);
+    setv('add-bday', '1988-05-05'); saveBtn()?.click(); await sleep(450);
+    const me3 = people.find(p => p.isSelf);
+    if (me3.birthday !== '1988-05-05' || me3.bdayApprox) out.push(`real birthday not taken: ${me3.birthday} approx:${me3.bdayApprox}`);
+    editingPersonId = me.id; nav('add'); await sleep(350);
+    if (document.getElementById('add-bday').value !== '1988-05-05' || document.getElementById('age-row').offsetParent !== null) out.push('real birthday not shown on next Edit');
+    nav('home'); await sleep(150);
+    Object.assign(people.find(p => p.isSelf), keep); saveData();
+    ok('edit.self_age_not_invented_birthday', out.length === 0, out.join(' ; '));
+  }
+  // Scan Tag: never shows a made-up "scan" (random product, "Matches saved size"); its button does something real
+  {
+    currentPersonId = P('Mason').id; nav('scan'); await sleep(300);
+    const scr = document.getElementById('screen-scan');
+    const btns = [...scr.querySelectorAll('button')].filter(b => b.offsetParent !== null && !b.classList.contains('nav-back'));
+    for (const b of btns) { b.click(); await sleep(250); }
+    const txt = scr.innerText;
+    const fake = /simulate|SCANNED|Matches saved size|Check against saved sizes/i.test(txt);
+    const anyOpen = !!document.querySelector('.modal-overlay.show');
+    document.querySelectorAll('.modal-overlay.show').forEach(m => closeModal(m.id));
+    ok('scan.no_made_up_results', !fake && btns.length > 0 && anyOpen, `fake:${fake} buttons:${btns.map(b => b.textContent.trim()).join('/')} opened:${anyOpen}`);
+    nav('home'); await sleep(150);
+  }
+  // Keyboard-only: rows you tap (More menu, Settings, Home cards, alerts ×) can be reached with Tab and opened with Enter
+  {
+    const out = [];
+    const notFocusable = root => [...root.querySelectorAll('[onclick]')].filter(e => e.offsetParent !== null && !/^(BUTTON|A|INPUT|SELECT|TEXTAREA)$/.test(e.tagName) && !e.classList.contains('modal-overlay') && !/^\s*event\.stopPropagation\(\);?\s*$/.test(e.getAttribute('onclick')) && !(e.tabIndex >= 0));
+    nav('home'); await sleep(250); let nf = notFocusable(document.getElementById('screen-home')); if (nf.length) out.push(`home:${nf.length} e.g. ${nf[0].className || nf[0].tagName}`);
+    nav('settings'); await sleep(250); nf = notFocusable(document.getElementById('screen-settings')); if (nf.length) out.push(`settings:${nf.length} e.g. ${(nf[0].textContent || '').trim().slice(0, 20)}`);
+    nav('alerts'); await sleep(250); nf = notFocusable(document.getElementById('screen-alerts')); if (nf.length) out.push(`alerts:${nf.length}`);
+    nav('home'); await sleep(150); openModal('modal-more'); await sleep(250);
+    nf = notFocusable(document.getElementById('modal-more')); if (nf.length) out.push(`more:${nf.length}`);
+    const row = [...document.querySelectorAll('#modal-more .set-row')].find(r => /Groups/.test(r.textContent));
+    row?.focus(); row?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); await sleep(350);
+    if (currentScreen !== 'groups') out.push('Enter on "Groups" row did nothing (screen ' + currentScreen + ')');
+    closeModal('modal-more'); nav('home'); await sleep(150);
+    ok('keyboard.rows_reachable_and_enter_opens', out.length === 0, out.join(' ; '));
+  }
+  // Keyboard: opening a pop-up moves focus into it; closing it puts focus back where you were
+  {
+    nav('groups'); await sleep(250);
+    const opener = [...document.querySelectorAll('#screen-groups button, #screen-groups [onclick]')].find(b => /openModal\('modal-add-group'\)|openNewGroup|New/.test((b.getAttribute('onclick') || '') + b.textContent) && b.offsetParent !== null);
+    opener?.focus(); opener?.click(); await sleep(300);
+    const m = document.getElementById('modal-add-group');
+    const inside = m.classList.contains('show') && m.contains(document.activeElement);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await sleep(250);
+    const back = !m.classList.contains('show') && !m.contains(document.activeElement) && (document.activeElement === opener);
+    ok('keyboard.focus_into_popup_and_back', !!opener && inside && back, `opener:${!!opener} focusInside:${inside} focusBack:${back} active:${document.activeElement && (document.activeElement.id || document.activeElement.className || document.activeElement.tagName)}`);
+    nav('home'); await sleep(150);
+  }
+  // Size Converter: Enter/Go keeps the answer on screen, nothing breaks, pop-up stays open
+  {
+    openModal('modal-converter'); await sleep(200);
+    setv('conv-type', 'tops'); setv('conv-input', 'M'); runConverter(); await sleep(100);
+    const inp = document.getElementById('conv-input'); inp.focus();
+    const e1 = errs.length; inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); await sleep(200);
+    const res = document.getElementById('conv-result').innerText;
+    const open = document.getElementById('modal-converter').classList.contains('show');
+    ok('converter.enter_keeps_answer', open && /40\/42/.test(res) && errs.length === e1, `open:${open} result:"${res.slice(0, 60)}"`);
+    closeModal('modal-converter');
+  }
+  // Vault with 55 hidden people: all listed in the Vault, fast, and never shown on Home, Who wears?, Gift mode, Family,
+  // Shopping list, Alerts, a group's page or the Copy Sizes To list
+  {
+    const g = { id: 'gvault' + Date.now(), name: 'Vault Test Group', emoji: '🔒' }; groups.push(g);
+    const tpl = JSON.parse(JSON.stringify(P('Uncle Ray'))); const added = [];
+    for (let i = 0; i < 55; i++) added.push({ ...JSON.parse(JSON.stringify(tpl)), id: 'pv' + i + 'x' + Date.now(), name: 'Secret Agent ' + i, shirt: 'XXS Vault', rel: i % 3 ? 'Other' : 'Kid', birthday: dateStr(new Date(Date.now() + 2 * 864e5)).replace(/^\d{4}/, '2015'), bdayApprox: false, vault: true, groupIds: i < 3 ? [g.id] : [], growth: [] });
+    added[0].groupIds = [g.id]; people.push(...added);
+    const pub = P('Uncle Ray'); pub.groupIds = [...(pub.groupIds || []), g.id]; saveData();
+    const out = [];
+    const t0 = performance.now(); nav('vault'); await sleep(50); const ms = performance.now() - t0; await sleep(250);
+    const cards = [...document.querySelectorAll('#vault-list .card')].filter(c => /Secret Agent/.test(c.textContent)).length;
+    if (cards !== 55) out.push('vault shows ' + cards + '/55');
+    if (ms > 400) out.push('vault took ' + Math.round(ms) + ' ms');
+    const leak = (where, root) => { if (root && /Secret Agent/.test(root.innerText)) out.push('shown in ' + where); };
+    nav('home'); await sleep(300); leak('Home', document.getElementById('screen-home'));
+    nav('size-search'); await sleep(200); runSizeSearch('XXS Vault'); await sleep(200); leak('Who wears?', document.getElementById('screen-size-search'));
+    nav('gift-list'); await sleep(250); leak('Gift mode', document.getElementById('screen-gift-list'));
+    nav('family'); await sleep(250); leak('Family', document.getElementById('screen-family'));
+    nav('shopping-list'); await sleep(250); leak('Shopping list', document.getElementById('screen-shopping-list'));
+    localStorage.removeItem('SK_ALERTS_DISMISSED'); nav('alerts'); await sleep(250); leak('Alerts', document.getElementById('screen-alerts'));
+    currentGroupId = g.id; nav('group-detail'); await sleep(300); leak('group page', document.getElementById('screen-group-detail'));
+    nav('groups'); await sleep(250);
+    const gc = [...document.querySelectorAll('#groups-list .card')].find(c => c.textContent.includes('Vault Test Group'));
+    if (gc && !/\b1 member\b/.test(gc.textContent)) out.push('group count: ' + (gc.textContent.match(/\d+ members?/) || [''])[0]);
+    currentPersonId = pub.id; nav('profile'); await sleep(300); openCopySizesModal(); await sleep(250); leak('Copy Sizes To', document.getElementById('modal-copy-sizes') || document.getElementById('copy-sizes-list'));
+    document.querySelectorAll('.modal-overlay.show').forEach(m => closeModal(m.id));
+    // tidy up
+    for (const a of added) people.splice(people.indexOf(a), 1);
+    pub.groupIds = pub.groupIds.filter(x => x !== g.id); groups.splice(groups.indexOf(g), 1); saveData(); nav('home'); await sleep(150);
+    ok('vault.fifty_five_hidden_stay_hidden', out.length === 0, out.join(' ; '));
+  }
+
   // ---------- Early-access signup really sends ----------
   if (typeof submitEarlyAccess === 'function') {
     const _f = window.fetch; let sent = null;
