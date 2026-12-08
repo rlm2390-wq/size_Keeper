@@ -847,7 +847,7 @@ body.theme-ice{--bg:#0e1418;--bg2:#141c24;--bg3:#1c2830;--bg4:#28363e;--off:#e8f
           <div class="icon-btn" id="sort-btn" onclick="cycleSortMode()" title="Sort: Default">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M7 12h10M11 18h2"/></svg>
           </div>
-          <div class="icon-btn" onclick="nav('alerts')" style="position:relative;">
+          <div class="icon-btn" onclick="nav('alerts')" aria-label="Alerts" style="position:relative;">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
             <div id="bell-badge" style="display:none;position:absolute;top:-3px;right:-3px;
               width:16px;height:16px;background:var(--red);border-radius:50%;
@@ -896,17 +896,17 @@ body.theme-ice{--bg:#0e1418;--bg2:#141c24;--bg3:#1c2830;--bg4:#28363e;--off:#e8f
       <!-- Trust signal bar — shown only until first person added -->
       <div id="trust-bar" style="display:none;margin:0 16px 10px;padding:8px 12px;
         background:rgba(39,199,110,0.06);border:1px solid rgba(39,199,110,0.15);
-        border-radius:8px;display:flex;align-items:center;gap:8px;flex-shrink:0;">
+        border-radius:8px;align-items:center;gap:8px;flex-shrink:0;">
         <span style="font-size:14px;">🔒</span>
         <div style="font-size:11px;font-family:var(--fm);color:var(--muted);line-height:1.5;">
           <strong style="color:var(--off);">Your data never leaves this device.</strong> No accounts, no ads, no data selling.
         </div>
-        <span onclick="this.parentElement.style.display='none';localStorage.setItem('SK_TRUST_DISMISSED','1')"
+        <span aria-label="Dismiss" onclick="this.parentElement.style.display='none';localStorage.setItem('SK_TRUST_DISMISSED','1')"
           style="font-size:16px;color:var(--muted);cursor:pointer;margin-left:auto;padding-left:6px;">×</span>
       </div>
       <div class="people-list" id="people-list"></div>
       <div style="display:flex;justify-content:flex-end;padding:8px 16px 20px;flex-shrink:0;">
-        <button class="fab" style="position:relative;bottom:auto;margin:0;" onclick="editingPersonId=null;nav('add')"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
+        <button class="fab" aria-label="Add person" style="position:relative;bottom:auto;margin:0;" onclick="editingPersonId=null;nav('add')"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
       </div>
     </div>
 
@@ -1598,7 +1598,7 @@ body.theme-ice{--bg:#0e1418;--bg2:#141c24;--bg3:#1c2830;--bg4:#28363e;--off:#e8f
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg> Back
         </button>
         <span class="nav-title">Family Closet</span>
-        <button class="nav-action" onclick="nav('shopping-list')">🛒</button>
+        <button class="nav-action" aria-label="Shopping list" onclick="nav('shopping-list')">🛒</button>
       </div>
       <div class="scroll-c" style="padding:12px 16px 40px;" id="family-dashboard-wrap"></div>
     </div>
@@ -2103,6 +2103,12 @@ function skFocusableTaps() {
     e.setAttribute('tabindex', '0');
     if (!e.hasAttribute('role')) e.setAttribute('role', 'button');
   });
+  // Icon-only "×" buttons get a spoken name (screen readers otherwise say "times" or nothing)
+  document.querySelectorAll('[onclick]:not([aria-label])').forEach(e => {
+    if (!/^[×✕✖]$/.test((e.textContent || '').trim())) return;
+    const oc = e.getAttribute('onclick') || '';
+    e.setAttribute('aria-label', /delete/i.test(oc) ? 'Delete' : /remove|clear/i.test(oc) ? 'Remove' : /dismiss/i.test(oc) ? 'Dismiss' : 'Close');
+  });
 }
 try { new MutationObserver(skFocusableTaps).observe(document.documentElement, { childList: true, subtree: true }); } catch (e) {}
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', skFocusableTaps); else skFocusableTaps();
@@ -2152,6 +2158,8 @@ function closeModal(id) {
     const back = el._skReturnFocus; el._skReturnFocus = null;
     if (wasOpen && back && back.isConnected && back.offsetParent !== null && (el.contains(document.activeElement) || document.activeElement === document.body)) { try { back.focus({ preventScroll: true }); } catch (e) {} }
   }
+  // However the Capture pop-up is closed, the camera goes off
+  if (id === 'modal-barcode' && typeof _barcodeStream !== 'undefined' && _barcodeStream) { _barcodeScanning = false; try { _barcodeStream.getTracks().forEach(t => t.stop()); } catch (e) {} _barcodeStream = null; const v = document.getElementById('barcode-video'); if (v) v.srcObject = null; }
   // Backing out of "Rename group" must not leave the form in rename mode (next "New" would rename instead)
   if (id === 'modal-add-group') { editingGroupId = null; const gn = document.getElementById('group-name'); if (gn) gn.value = ''; }
 }
@@ -2172,7 +2180,7 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
 document.addEventListener('keydown', function(ev) {
   if (ev.key !== 'Escape') return;
   const open = [...document.querySelectorAll('.modal-overlay.show')];
-  if (open.length) { closeModal(open[open.length-1].id); return; }
+  if (open.length) { const top = open[open.length-1].id; if (top === 'modal-barcode') closeBarcodeScanner(); else closeModal(top); return; }
   if (currentScreen && currentScreen !== 'home' && currentScreen !== 'onboard') {
     nav(prevScreen || 'home');
   }
@@ -2301,6 +2309,14 @@ function renderHome() {
     }
   }
 
+  // Trust bar — show until dismissed or they have people (runs before the empty-list exit below, #82)
+  const trustBar = document.getElementById('trust-bar');
+  if (trustBar) {
+    const dismissed = localStorage.getItem('SK_TRUST_DISMISSED');
+    const hasPeople = people.filter(p=>!p.vault).length > 0;
+    trustBar.style.display = (!dismissed && !hasPeople) ? 'flex' : 'none';
+  }
+
   if (filtered.length === 0) {
     const noOthers = people.filter(p => !p.vault && !p.isSelf).length === 0;
     list.innerHTML = `<div class="empty-state"><div class="empty-ic">👗</div><div class="empty-title">${noOthers ? 'Add your first person' : 'No results'}</div><div class="empty-sub">${noOthers ? 'Tap + to add someone and start tracking sizes.' : 'Try a different search.'}</div></div>`;
@@ -2332,13 +2348,6 @@ function renderHome() {
   // Show family closet button only when there are people
   const fcBtn = document.getElementById('family-closet-btn');
   if (fcBtn) fcBtn.style.display = people.filter(p=>!p.vault&&!p.isSelf).length > 0 ? 'flex' : 'none';
-  // Trust bar — show until dismissed or they have people
-  const trustBar = document.getElementById('trust-bar');
-  if (trustBar) {
-    const dismissed = localStorage.getItem('SK_TRUST_DISMISSED');
-    const hasPeople = people.filter(p=>!p.vault).length > 0;
-    trustBar.style.display = (!dismissed && !hasPeople) ? 'flex' : 'none';
-  }
   // People count badge
   const badge = document.getElementById('people-count-badge');
   if (badge) {
@@ -4649,6 +4658,8 @@ function skCollectAlerts() {
     // ── Stale size alerts (no sizes saved at all) ──
     if (s.stale && !p.isPet) {
       const noSizes = !p.shirt && !p.pants && !p.shoes && !p.hoodie;
+      // Sizes were added since a "no sizes" alert was dismissed: forget that dismissal, so it can come back if they are removed again
+      if (!noSizes) { const d = skDismissedAlerts(); if (d['stale:' + p.id]) { delete d['stale:' + p.id]; try { localStorage.setItem('SK_ALERTS_DISMISSED', JSON.stringify(d)); } catch (e) {} } }
       if (noSizes) alerts.push({
         icon: '📏',
         title: `${p.name} has no sizes saved`,
@@ -6107,7 +6118,7 @@ function renderFamilyDashboard() {
           <span style="font-size:14px;">${status.icon}</span>
           ${wishCount ? `<span style="font-size:10px;font-family:var(--fm);color:var(--gold);font-weight:700;">🎁${wishCount}</span>` : ''}
         </div>
-        <div onclick="currentPersonId='${p.id}';nav('profile')" style="color:var(--bg4);cursor:pointer;padding:4px;">
+        <div onclick="currentPersonId='${p.id}';nav('profile')" aria-label="Open profile" style="color:var(--bg4);cursor:pointer;padding:4px;">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
         </div>
       </div>
@@ -6657,7 +6668,10 @@ async function openBarcodeScanner() {
     return;
   }
   try {
-    _barcodeStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    const _stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    // Closed while the camera was still starting: turn it straight back off
+    if (!document.getElementById('modal-barcode')?.classList.contains('show')) { _stream.getTracks().forEach(t => t.stop()); return; }
+    _barcodeStream = _stream;
     video.srcObject = _barcodeStream;
     await video.play();
     if (_barcodeDetector) {
@@ -6715,6 +6729,7 @@ function addBarcodeItem() {
   if (!item) { showToast('Add a name or snap a photo first'); return; }
   const p = people.find(x => x.id === currentPersonId);
   if (!p) { showToast('No person selected'); return; }
+  { const pr = (document.getElementById('barcode-price')?.value || '').trim(); if (pr && (!/\d/.test(pr) || /(^|[^0-9A-Za-z])-\s*\d/.test(pr))) { showToast('Price: enter an amount (e.g. $25)'); return; } }
   if (!p.wishlist) p.wishlist = [];
   const entry = {
     item,

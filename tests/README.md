@@ -56,6 +56,15 @@ Scan Tag never shows a made-up scan result, keyboard-only use (every tappable ro
 menu can be reached with Tab and opened with Enter), focus moves into a pop-up and back to where you were when it closes,
 Size Converter keeps its answer after Enter/Go, and 55 hidden (Vault) people are all in the Vault and never shown on Home,
 Who wears?, Gift mode, Family, Shopping list, Alerts, a group's page/count or the Copy Sizes To list.
+Added 2026-12-08: the "Your data never leaves this device" note on Home shows for a new user, × hides it and it stays hidden
+after the app is really reopened with nobody added (#82); every visible button/tappable icon on Home, profile, Gift view, Family,
+Groups, Settings, the Add form, Alerts and the tab bar has a spoken name with words (no bare "×", "+", "🛒" or empty icon);
+keyboard-only on a kid's and a dog's profile, Gift view, Family and the Add form (every tappable thing has a Tab stop, Enter on a
+relationship chip picks it, Enter on Edit opens the form filled in); a birthday alert dismissed this year comes back next year
+(and not before); a "no sizes saved" alert comes back if sizes are added and later removed again (bell matches); wishlist
+📷 Capture turns the camera off however it is closed (Done, Escape, tap outside, closed while the camera is still starting),
+says so when the camera is blocked, refuses price "abc" and shows code typed in as text; right-to-left + emoji text in group
+names, wishlist items and stores is kept exactly through a reload and fits the screen.
 
 Run from the repo root:
 

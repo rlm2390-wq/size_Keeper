@@ -1199,6 +1199,235 @@ async () => {
     ok('vault.fifty_five_hidden_stay_hidden', out.length === 0, out.join(' ; '));
   }
 
+  // ---------- 2026-12-08 ----------
+  // #82 The "Your data never leaves this device" note on Home: shows for a new user with nobody added, × hides it, and it
+  // stays hidden after the app is reopened (it came back every time while you had no people)
+  {
+    const out = [];
+    const keep = people.slice(); const keepDis = localStorage.getItem('SK_TRUST_DISMISSED');
+    try {
+      const tb = document.getElementById('trust-bar');
+      const styleDisplays = ((tb && tb.getAttribute('style')) || '').match(/display\s*:/g) || [];
+      if (styleDisplays.length > 1) out.push('note style sets display ' + styleDisplays.length + ' times');
+      people.length = 0; localStorage.removeItem('SK_TRUST_DISMISSED'); nav('home'); renderHome(); await sleep(250);
+      const shown = vis(tb) && getComputedStyle(tb).display !== 'none';
+      if (!shown) out.push('note not shown to a brand-new user');
+      const x = tb && [...tb.querySelectorAll('[onclick]')].find(e => /SK_TRUST_DISMISSED/.test(e.getAttribute('onclick')));
+      if (!x) out.push('no × on the note');
+      else {
+        if (!(x.tabIndex >= 0) || !/[a-z]/i.test(x.getAttribute('aria-label') || x.title || '')) out.push('× has no keyboard stop / label');
+        x.click(); await sleep(150);
+        if (vis(tb) && getComputedStyle(tb).display !== 'none') out.push('× did not hide it');
+        if (localStorage.getItem('SK_TRUST_DISMISSED') !== '1') out.push('dismissal not saved');
+        // "reopen the app": render Home again from scratch, then go away and back
+        renderHome(); nav('settings'); await sleep(150); nav('home'); await sleep(250);
+        if (vis(tb) && getComputedStyle(tb).display !== 'none') out.push('note came back after going away and back');
+        // really reopen the app (a fresh copy of the page) with nobody saved and the note dismissed
+        const saved = localStorage.getItem('sizekeeper_v1');
+        try {
+          localStorage.setItem('sizekeeper_v1', JSON.stringify({ ...JSON.parse(saved || '{}'), people: [], groups: [] }));
+          const fr = await openFrame(375, 812);
+          try {
+            const ftb = fr.contentDocument.getElementById('trust-bar');
+            const fscreen = fr.contentWindow.eval('currentScreen');
+            if (fscreen === 'home' && ftb && fr.contentWindow.getComputedStyle(ftb).display !== 'none') out.push('note came back after reopening the app');
+            if (fscreen !== 'home') out.push('reopened app is on ' + fscreen);
+          } finally { fr.remove(); }
+        } finally { if (saved === null) localStorage.removeItem('sizekeeper_v1'); else localStorage.setItem('sizekeeper_v1', saved); }
+      }
+    } catch (e) { out.push('error ' + e.message); }
+    people.length = 0; people.push(...keep);
+    if (keepDis === null) localStorage.removeItem('SK_TRUST_DISMISSED'); else localStorage.setItem('SK_TRUST_DISMISSED', keepDis);
+    nav('home'); renderHome(); await sleep(150);
+    const stillHidden = !vis(document.getElementById('trust-bar'));
+    ok('home.privacy_note_dismiss_sticks', out.length === 0 && stillHidden, out.join(' ; ') + (stillHidden ? '' : ' ; note shown while people exist'));
+  }
+
+  // Screen readers: every visible button / tappable icon on the main screens has a name with words in it
+  // (an icon-only "+", "×", "✏️" or an empty SVG button is read as nothing or "times")
+  {
+    const out = [];
+    const nameOf = e => (e.getAttribute('aria-label') || e.getAttribute('title') || e.innerText || e.value || '').trim();
+    const unnamed = root => [...root.querySelectorAll('button, [role=button], [role=switch], .tab')].filter(e => e.offsetParent !== null && !e.closest('[aria-hidden=true]') && !/\p{L}{2,}/u.test(nameOf(e)));
+    const describe = e => (e.className || e.tagName) + '[' + (e.getAttribute('onclick') || '').slice(0, 30) + '|' + (e.innerText || '').trim().slice(0, 4) + ']';
+    const visit = async (label, fn, rootId) => { fn(); await sleep(450); const root = document.getElementById(rootId); const u = root ? unnamed(root) : []; if (u.length) out.push(`${label}:${u.length} e.g. ${describe(u[0])}`); };
+    await visit('home', () => nav('home'), 'screen-home');
+    await visit('profile', () => { currentPersonId = P('Mason').id; nav('profile'); }, 'screen-profile');
+    await visit('gift', () => { currentPersonId = P('Olivia').id; nav('gift-detail'); }, 'screen-gift-detail');
+    await visit('family', () => nav('family'), 'screen-family');
+    await visit('groups', () => nav('groups'), 'screen-groups');
+    await visit('settings', () => nav('settings'), 'screen-settings');
+    await visit('add', () => { editingPersonId = null; nav('add'); }, 'screen-add');
+    await visit('alerts', () => nav('alerts'), 'screen-alerts');
+    nav('home'); await sleep(150);
+    const tabs = unnamed(document.querySelector('.tab-bar')); if (tabs.length) out.push('tabs:' + tabs.length);
+    ok('a11y.every_button_has_a_name', out.length === 0, out.join(' ; '));
+  }
+
+  // Keyboard-only on the profile, Gift view, Family and inside the Add form: every tappable thing gets a Tab stop,
+  // Enter on "Edit" opens the form, Enter on a relationship chip picks it
+  {
+    const out = [];
+    const notFocusable = root => [...root.querySelectorAll('[onclick]')].filter(e => e.offsetParent !== null && !/^(BUTTON|A|INPUT|SELECT|TEXTAREA|LABEL)$/.test(e.tagName) && !e.classList.contains('modal-overlay') && !/^\s*event\.stopPropagation\(\);?\s*$/.test(e.getAttribute('onclick')) && !(e.tabIndex >= 0));
+    const scan = async (label, fn, rootId) => { fn(); await sleep(450); const nf = notFocusable(document.getElementById(rootId)); if (nf.length) out.push(`${label}:${nf.length} e.g. ${(nf[0].className || nf[0].tagName)}/${(nf[0].textContent || '').trim().slice(0, 16)}`); };
+    await scan('profile', () => { currentPersonId = P('Liam').id; nav('profile'); }, 'screen-profile');
+    await scan('dog profile', () => { currentPersonId = P('Max').id; nav('profile'); }, 'screen-profile');
+    await scan('gift', () => { currentPersonId = P('Olivia').id; nav('gift-detail'); }, 'screen-gift-detail');
+    await scan('family', () => nav('family'), 'screen-family');
+    await scan('add', () => { editingPersonId = null; nav('add'); }, 'screen-add');
+    const chip = [...document.querySelectorAll('#screen-add .rel-btn')].find(b => /Sibling/.test(b.textContent));
+    chip?.focus(); chip?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); await sleep(150);
+    if (!chip || !/\bon\b|active|sel/.test(chip.className)) out.push('Enter on "Sibling" chip did not pick it (' + (chip && chip.className) + ')');
+    currentPersonId = P('Liam').id; nav('profile'); await sleep(450);
+    const edit = [...document.querySelectorAll('#screen-profile [onclick]')].find(e => /editPerson|nav\('add'\)|editingPersonId/.test(e.getAttribute('onclick')) && e.offsetParent !== null);
+    if (!edit) out.push('no Edit on profile');
+    else {
+      edit.focus();
+      if (/^(BUTTON|A)$/.test(edit.tagName)) edit.click(); else edit.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      await sleep(400);
+      if (currentScreen !== 'add' || document.getElementById('add-name').value !== 'Liam') out.push('Enter on Edit: screen ' + currentScreen + ' name "' + document.getElementById('add-name').value + '"');
+    }
+    editingPersonId = null; nav('home'); await sleep(150);
+    ok('keyboard.profile_gift_family_add_reachable', out.length === 0, out.join(' ; '));
+  }
+
+  // Birthday alert dismissed with × this year comes back next year (and stays gone for the rest of this year)
+  {
+    const out = []; const RD = window.Date; const keepDis = localStorage.getItem('SK_ALERTS_DISMISSED');
+    const who = P('Uncle Ray'); const keepB = who.birthday, keepA = who.bdayApprox; const keepRS = { ...reminderSettings };
+    try {
+      reminderSettings.bday = true; reminderSettings.bdayDays = Math.max(7, reminderSettings.bdayDays || 0);
+      localStorage.removeItem('SK_ALERTS_DISMISSED');
+      const soon = new RD(RD.now() + 5 * 864e5); who.birthday = '1980-' + String(soon.getMonth() + 1).padStart(2, '0') + '-' + String(soon.getDate()).padStart(2, '0'); who.bdayApprox = false; saveData();
+      nav('alerts'); await sleep(300);
+      const idx = (window._alertList || []).findIndex(a => /Uncle Ray's birthday/.test(a.title));
+      if (idx < 0) out.push('no birthday alert this year');
+      else {
+        skDismissAlert(idx); await sleep(200);
+        if (skCollectAlerts().some(a => /Uncle Ray's birthday/.test(a.title))) out.push('× did not hide it');
+        const shift = 365 * 864e5;
+        class FD extends RD { constructor(...a) { if (a.length) super(...a); else super(RD.now() + shift); } static now() { return RD.now() + shift; } }
+        window.Date = FD;
+        let back = false; try { back = skCollectAlerts().some(a => /Uncle Ray's birthday/.test(a.title)); } finally { window.Date = RD; }
+        if (!back) out.push('did not come back next year');
+        if (skCollectAlerts().some(a => /Uncle Ray's birthday/.test(a.title))) out.push('came back this year');
+      }
+    } catch (e) { window.Date = RD; out.push('error ' + e.message); }
+    who.birthday = keepB; who.bdayApprox = keepA; Object.assign(reminderSettings, keepRS); saveData();
+    if (keepDis === null) localStorage.removeItem('SK_ALERTS_DISMISSED'); else localStorage.setItem('SK_ALERTS_DISMISSED', keepDis);
+    nav('home'); await sleep(150);
+    ok('alerts.birthday_dismiss_returns_next_year', out.length === 0, out.join(' ; '));
+  }
+
+  // "X has no sizes saved": × hides it; adding sizes clears it; if the sizes are later removed again, the alert comes back
+  {
+    const out = []; const keepDis = localStorage.getItem('SK_ALERTS_DISMISSED');
+    const has = () => skCollectAlerts().some(a => /Stale Sam has no sizes/.test(a.title));
+    const added = await add({ name: 'Stale Sam', rel: 'Other', f: {} });
+    const sam = P('Stale Sam'); const keepRS = { ...reminderSettings };
+    try {
+      reminderSettings.stale = true;
+      if (!sam) out.push('could not add Stale Sam (' + added.toast + ')');
+      else {
+        localStorage.removeItem('SK_ALERTS_DISMISSED');
+        nav('alerts'); await sleep(300);
+        const idx = (window._alertList || []).findIndex(a => /Stale Sam has no sizes/.test(a.title));
+        if (idx < 0) out.push('no "no sizes" alert at first');
+        else { skDismissAlert(idx); await sleep(150); if (has()) out.push('× did not hide it'); }
+        // add a shirt size through Edit, then remove it again through Edit
+        editingPersonId = sam.id; nav('add'); await sleep(350); setv('add-shirt', 'M');
+        [...document.querySelectorAll('#screen-add button')].find(b => b.textContent.trim() === 'Save')?.click(); await sleep(450);
+        if (P('Stale Sam').shirt !== 'M') out.push('shirt not saved: ' + P('Stale Sam').shirt);
+        if (has()) out.push('alert shown while sizes exist');
+        nav('alerts'); await sleep(250);
+        editingPersonId = sam.id; nav('add'); await sleep(350); setv('add-shirt', '');
+        [...document.querySelectorAll('#screen-add button')].find(b => b.textContent.trim() === 'Save')?.click(); await sleep(450);
+        if (P('Stale Sam').shirt) out.push('shirt not cleared: ' + P('Stale Sam').shirt);
+        if (!has()) out.push('alert did not come back after sizes were removed again');
+        nav('home'); await sleep(250);
+        const bell = (document.getElementById('bell-badge'));
+        if (bell && bell.offsetParent !== null && String(skCollectAlerts().length) !== bell.textContent.trim()) out.push('bell ' + bell.textContent.trim() + ' vs ' + skCollectAlerts().length);
+      }
+    } catch (e) { out.push('error ' + e.message); }
+    Object.assign(reminderSettings, keepRS);
+    if (P('Stale Sam')) { people.splice(people.indexOf(P('Stale Sam')), 1); } saveData();
+    if (keepDis === null) localStorage.removeItem('SK_ALERTS_DISMISSED'); else localStorage.setItem('SK_ALERTS_DISMISSED', keepDis);
+    editingPersonId = null; nav('home'); await sleep(150);
+    ok('alerts.no_sizes_returns_after_sizes_removed', out.length === 0, out.join(' ; '));
+  }
+
+  // Wishlist "📷 Capture": camera turns OFF however the pop-up is closed (Done, Escape, tap outside, or closed before the camera
+  // finished starting), a blocked camera gets a clear message, nonsense prices are refused, code typed in never runs
+  {
+    const out = []; const md = navigator.mediaDevices; const keepGUM = md && md.getUserMedia;
+    const fakeStream = () => { const c = document.createElement('canvas'); c.width = 64; c.height = 40; c.getContext('2d').fillRect(0, 0, 64, 40); return c.captureStream(5); };
+    const live = s => s.getTracks().some(t => t.readyState === 'live');
+    const olivia = P('Olivia'); const wlBefore = (olivia.wishlist || []).length;
+    try {
+      currentPersonId = olivia.id; nav('gift-detail'); await sleep(400);
+      const capBtn = [...document.querySelectorAll('#screen-gift-detail [onclick]')].find(e => /openBarcodeScanner/.test(e.getAttribute('onclick')) && e.offsetParent !== null);
+      if (!capBtn) out.push('no Capture button on Gift view');
+      const m = document.getElementById('modal-barcode');
+      for (const how of ['Done', 'Escape', 'outside']) {
+        let s = null; md.getUserMedia = async () => (s = fakeStream());
+        openBarcodeScanner(); await sleep(400);
+        if (!m.classList.contains('show')) { out.push(how + ': pop-up did not open'); continue; }
+        if (!s || !live(s)) { out.push(how + ': camera never started'); continue; }
+        if (how === 'Done') [...m.querySelectorAll('button')].find(b => b.textContent.trim() === 'Done')?.click();
+        else if (how === 'Escape') document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        else m.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        await sleep(250);
+        if (m.classList.contains('show')) out.push(how + ': still open');
+        if (live(s)) out.push(how + ': camera still ON after closing');
+      }
+      // closed while the camera is still starting
+      { let s = null; md.getUserMedia = () => new Promise(r => setTimeout(() => r(s = fakeStream()), 300));
+        openBarcodeScanner(); await sleep(60); closeBarcodeScanner(); await sleep(500);
+        if (s && live(s)) out.push('closed while starting: camera turned on anyway'); }
+      // blocked camera
+      md.getUserMedia = async () => { throw new DOMException('denied', 'NotAllowedError'); };
+      openBarcodeScanner(); await sleep(300);
+      if (!/blocked|allow/i.test(document.getElementById('barcode-status').textContent)) out.push('blocked camera message: ' + document.getElementById('barcode-status').textContent);
+      // nonsense price refused; code in the name shown as text
+      setv('barcode-manual', 'Lego set'); setv('barcode-price', 'abc'); addBarcodeItem(); await sleep(150);
+      if ((olivia.wishlist || []).length !== wlBefore) out.push('price "abc" accepted');
+      window.__capPwn = 0;
+      setv('barcode-manual', '<img src=x onerror="window.__capPwn=1">'); setv('barcode-price', '$20'); addBarcodeItem(); await sleep(150);
+      closeBarcodeScanner(); await sleep(200); renderGiftDetail(); await sleep(300);
+      if ((olivia.wishlist || []).length !== wlBefore + 1) out.push('good item not added (' + ((olivia.wishlist || []).length - wlBefore) + ')');
+      if (window.__capPwn) out.push('code in the item name ran');
+      if (!/src=x onerror/.test(document.getElementById('screen-gift-detail').innerText)) out.push('item name not shown as text');
+    } catch (e) { out.push('error ' + e.message); }
+    if (md) md.getUserMedia = keepGUM;
+    olivia.wishlist = (olivia.wishlist || []).slice(0, wlBefore); saveData();
+    document.querySelectorAll('.modal-overlay.show').forEach(x => closeModal(x.id));
+    nav('home'); await sleep(150);
+    ok('wishlist.capture_camera_off_and_input_checked', out.length === 0, out.join(' ; '));
+  }
+
+  // Emoji / right-to-left text in group names, wishlist, gift notes and stores shows exactly as typed and survives a reload
+  {
+    const out = []; const g = { id: 'grtl' + Date.now(), name: 'عائلة 👨‍👩‍👧', emoji: '🌙' };
+    const olivia = P('Olivia'); const keepW = JSON.parse(JSON.stringify(olivia.wishlist || []));
+    try {
+      groups.push(g); olivia.wishlist = [...(olivia.wishlist || []), { item: 'דובי 🧸 teddy', store: 'متجر الألعاب', price: '₪40', done: false }];
+      saveData(); loadData();
+      const og = groups.find(x => x.id === g.id), ow = (P('Olivia').wishlist || []).find(w => /teddy/.test(w.item));
+      if (!og || og.name !== g.name) out.push('group name changed on reload: ' + (og && og.name));
+      if (!ow || ow.item !== 'דובי 🧸 teddy' || ow.store !== 'متجر الألعاب') out.push('wishlist item changed: ' + JSON.stringify(ow));
+      nav('groups'); await sleep(300);
+      if (!document.getElementById('screen-groups').innerText.includes('عائلة 👨‍👩‍👧')) out.push('group name not shown');
+      currentPersonId = P('Olivia').id; nav('gift-detail'); await sleep(400);
+      const gt = document.getElementById('screen-gift-detail').innerText;
+      if (!gt.includes('דובי 🧸 teddy')) out.push('wishlist item not shown');
+      const wide = [...document.querySelectorAll('#screen-gift-detail *, #screen-groups *')].filter(e => e.offsetParent !== null && e.getBoundingClientRect().right > innerWidth + 2 && !e.closest('[style*=overflow-x],[class*=scroll],[class*=chips]'));
+      if (wide.length) out.push('wider than the screen: ' + (wide[0].className || wide[0].tagName));
+    } catch (e) { out.push('error ' + e.message); }
+    const gi = groups.findIndex(x => x.id === g.id); if (gi >= 0) groups.splice(gi, 1);
+    P('Olivia').wishlist = keepW; saveData(); nav('home'); await sleep(150);
+    ok('i18n.rtl_emoji_groups_wishlist_roundtrip', out.length === 0, out.join(' ; '));
+  }
+
   // ---------- Early-access signup really sends ----------
   if (typeof submitEarlyAccess === 'function') {
     const _f = window.fetch; let sent = null;
