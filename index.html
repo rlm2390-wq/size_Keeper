@@ -2103,6 +2103,20 @@ function skFocusableTaps() {
     e.setAttribute('tabindex', '0');
     if (!e.hasAttribute('role')) e.setAttribute('role', 'button');
   });
+  // Switches are read as switches with the label of their row, and say whether they're on
+  document.querySelectorAll('.toggle:not([aria-label])').forEach(e => {
+    const lbl = e.closest('.set-row')?.querySelector('.set-lbl')?.textContent.trim();
+    if (!lbl) return;
+    e.setAttribute('role', 'switch'); e.setAttribute('aria-label', lbl); e.setAttribute('tabindex', '0');
+    e.setAttribute('aria-checked', e.classList.contains('on') ? 'true' : 'false');
+  });
+  // Star ratings and emoji pickers: "3 stars", "Emoji 🏠" instead of nothing
+  document.querySelectorAll('[onclick]:not([aria-label])').forEach(e => {
+    const oc = e.getAttribute('onclick') || '';
+    const star = oc.match(/^\s*setFfStar\((\d)\)/);
+    if (star) { e.setAttribute('aria-label', star[1] + (star[1] === '1' ? ' star' : ' stars')); return; }
+    if (/selectGroupEmoji|_selectCpEmoji|selectAnchorCat|EmojiOpt|emoji/i.test(oc) && !/\p{L}.*\p{L}/u.test(e.textContent || '')) e.setAttribute('aria-label', 'Emoji ' + (e.textContent || '').trim());
+  });
   // Icon-only "×" buttons get a spoken name (screen readers otherwise say "times" or nothing)
   document.querySelectorAll('[onclick]:not([aria-label])').forEach(e => {
     if (!/^[×✕✖]$/.test((e.textContent || '').trim())) return;
@@ -2111,6 +2125,8 @@ function skFocusableTaps() {
   });
 }
 try { new MutationObserver(skFocusableTaps).observe(document.documentElement, { childList: true, subtree: true }); } catch (e) {}
+// Keep a switch's on/off state in step for screen readers
+try { new MutationObserver(ms => ms.forEach(m => { const t = m.target; if (t.classList && t.classList.contains('toggle') && t.getAttribute('role') === 'switch') { const v = t.classList.contains('on') ? 'true' : 'false'; if (t.getAttribute('aria-checked') !== v) t.setAttribute('aria-checked', v); } })).observe(document.documentElement, { attributes: true, attributeFilter: ['class'], subtree: true }); } catch (e) {}
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', skFocusableTaps); else skFocusableTaps();
 function switchTab(target) {
   nav(target); // nav() handles tab highlight already
@@ -3728,7 +3744,8 @@ function generateVcf(p) {
 
   // vCard 3.0 - widest compatibility (iOS + Android)
   const lines = ['BEGIN:VCARD', 'VERSION:3.0', 'FN:' + esc(nm), 'N:' + nField];
-  if (p.birthday) lines.push('BDAY:' + String(p.birthday).replace(/-/g, ''));
+  // Only a real birthday goes into the contact (one worked out from a typed age is a guess)
+  if (p.birthday && !p.bdayApprox) lines.push('BDAY:' + String(p.birthday).replace(/-/g, ''));
   lines.push('NOTE:' + esc(note));
   lines.push('CATEGORIES:SizeKeeper');
   lines.push('END:VCARD');
@@ -4245,7 +4262,7 @@ function renderGroupDetail() {
   const nonMembers = people.filter(p => !p.vault && !p.isSelf && !(p.groupIds||[]).includes(g.id));
 
   let listHTML = members.map(p => `<div class="card">
-      <div class="av ${p.avClass}" onclick="currentPersonId='${p.id}';nav('profile')" style="cursor:pointer;">${p.av}</div>
+      <div class="av ${p.avClass}" onclick="currentPersonId='${p.id}';nav('profile')" style="cursor:pointer;" aria-label="Open ${escHTML(p.name)}">${p.av}</div>
       <div style="flex:1;cursor:pointer;" onclick="currentPersonId='${p.id}';nav('profile')">
         <div style="font-size:15px;font-weight:700;color:var(--off);">${escHTML(p.name)}</div>
         <div style="font-size:11px;font-family:var(--fm);color:var(--muted);">${escHTML(p.rel||'')}</div>
@@ -4938,7 +4955,10 @@ function renderGrowth(p) {
 
     const labelStep = Math.max(1, Math.floor(entries.length / 4));
     const xLabels = entries.map((e,i) => {
-      if (i % labelStep !== 0 && i !== entries.length-1) return '';
+      const last = entries.length-1;
+      if (i % labelStep !== 0 && i !== last) return '';
+      // the last date always shows; skip a step label that would sit on top of it
+      if (i !== last && i !== 0 && (last - i) * (W - PAD.l - PAD.r) / Math.max(last, 1) < 34) return '';
       const dt = e.date ? parseLocalDate(e.date) : null;
       return dt ? `<text x="${xOf(i)}" y="${H-PAD.b+12}" text-anchor="middle" font-size="8" fill="var(--muted)" font-family="var(--fm)">${dt.toLocaleDateString('en-US',{month:'short'})} '${String(dt.getFullYear()).slice(2)}</text>` : '';
     }).join('');
@@ -5483,12 +5503,14 @@ async function _doImport(data) {
     people.push(rest);
   }
   const existingGroupIds = new Set(groups.map(g => g.id));
-  (Array.isArray(data.groups) ? data.groups : []).forEach(g => { if (!g || !g.id) return; g.id = skSafeId(g.id); if (g.id && !existingGroupIds.has(g.id)) { existingGroupIds.add(g.id); groups.push(g); } });
+  (Array.isArray(data.groups) ? data.groups : []).forEach(g => { if (!g || typeof g !== 'object' || !g.id) return; g.id = skSafeId(g.id); skNormalizeGroup(g); if (g.id && !existingGroupIds.has(g.id)) { existingGroupIds.add(g.id); groups.push(g); } });
   const _set = (data.settings && typeof data.settings === 'object') ? data.settings : {};
   const _rs = _set.reminderSettings || data.reminderSettings;
   if (_rs && typeof _rs === 'object') Object.assign(reminderSettings, _rs);
   if (typeof _set.theme === 'string' && THEMES.some(t => t.id === _set.theme)) applyTheme(_set.theme);
   if (typeof _set.currentFontPair === 'string' && FONT_PAIRS.some(fp => fp.id === _set.currentFontPair)) applyFontPair(_set.currentFontPair);
+  // Don't let a group filter or a search typed earlier hide the people just imported (it looked like nothing happened)
+  if (_added) { activeGroupFilter = null; const _hs = document.getElementById('home-search'); if (_hs) _hs.value = ''; }
   saveData();
   renderHome();
   showToast(_added ? `Imported ${_added} new profile${_added===1?'':'s'}` : 'Nothing new — everyone in that backup is already here');
@@ -5901,6 +5923,13 @@ function skNormalizePerson(p, i) {
   if (p.measurements != null && (typeof p.measurements !== 'object' || Array.isArray(p.measurements))) p.measurements = {};
   return p;
 }
+// Groups from an older version or a hand-edited backup may lack a name or emoji: never show "undefined"
+function skNormalizeGroup(g) {
+  if (!g || typeof g !== 'object') return g;
+  if (typeof g.name !== 'string' || !g.name.trim()) g.name = (typeof g.name === 'number') ? String(g.name) : 'Group';
+  if (typeof g.emoji !== 'string' || !g.emoji.trim()) g.emoji = (Array.isArray(g.emoji) && typeof g.emoji[0] === 'string' && g.emoji[0]) ? g.emoji[0] : '👥';
+  return g;
+}
 function saveData() {
   if (_booting) return;
   try { skCleanDeep(people); skCleanDeep(groups); } catch (e) {}
@@ -5926,7 +5955,7 @@ function loadData() {
     if (!raw) return false;
     const d = JSON.parse(raw);
     if (Array.isArray(d.people)) { d.people = d.people.filter(p => p && typeof p === 'object'); d.people.forEach((p, i) => { skMigrateInlinePhotos(p); skNormalizePerson(p, i); }); people = skCleanDeep(d.people); }
-    if (Array.isArray(d.groups)) groups = skCleanDeep(d.groups);
+    if (Array.isArray(d.groups)) groups = skCleanDeep(d.groups.filter(g => g && typeof g === 'object').map(skNormalizeGroup));
     if (d.theme)            applyTheme(d.theme);
     if (d.reminderSettings) Object.assign(reminderSettings, d.reminderSettings);
     if (d.onboardDone !== undefined) onboardDone = d.onboardDone;

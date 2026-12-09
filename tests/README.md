@@ -65,6 +65,14 @@ relationship chip picks it, Enter on Edit opens the form filled in); a birthday 
 📷 Capture turns the camera off however it is closed (Done, Escape, tap outside, closed while the camera is still starting),
 says so when the camera is blocked, refuses price "abc" and shows code typed in as text; right-to-left + emoji text in group
 names, wishlist items and stores is kept exactly through a reload and fits the screen.
+Added 2026-12-09: spoken names and Tab stops on the screens not scanned before (Shop Mode, What Size?, Brand Catalog, History,
+Fit memory, Reminders, Vault, Who wears?, Shopping list, a group's page) and inside every pop-up (switches announce on/off,
+rating stars say "3 stars", emoji pickers say "Emoji 🏠"); a kid with 22 growth entries over 9 years logged out of order
+(newest sets the sizes, newest-first list, chart has no NaN and no overlapping date labels, all kept after reload); a backup
+imported while Home is filtered by a group and a search is typed (the imported people show); a backup whose groups have no
+name/emoji (no "undefined" anywhere); the contact card for a self profile set up with only an age has no made-up birthday,
+and the dog's and baby's share text/contact are right; nothing covers a button (every tappable thing on 8 screens gets the tap
+at its centre).
 
 Run from the repo root:
 

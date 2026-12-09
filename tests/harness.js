@@ -1428,6 +1428,195 @@ async () => {
     ok('i18n.rtl_emoji_groups_wishlist_roundtrip', out.length === 0, out.join(' ; '));
   }
 
+  // ---------- 2026-12-09 ----------
+  // Screen readers + keyboard on the screens not scanned yet (Shop Mode, What Size?, Brand Catalog, History, Fit memory,
+  // Reminders, Vault, Who wears?, Shopping list, a group page) and inside every pop-up
+  {
+    const outN = [], outK = [];
+    const nameOf = e => (e.getAttribute('aria-label') || e.getAttribute('title') || e.innerText || e.value || '').trim();
+    // a name needs at least two letters somewhere ("H&M" is fine; "×", "+", "⭐", "🔥" alone are not)
+    const unnamed = root => [...root.querySelectorAll('button, [role=button], [role=switch], .tab, .toggle')].filter(e => e.offsetParent !== null && !e.closest('[aria-hidden=true]') && (nameOf(e).match(/\p{L}/gu) || []).length < 2);
+    const notFocusable = root => [...root.querySelectorAll('[onclick]')].filter(e => e.offsetParent !== null && !/^(BUTTON|A|INPUT|SELECT|TEXTAREA|LABEL)$/.test(e.tagName) && !e.classList.contains('modal-overlay') && !/^\s*event\.stopPropagation\(\);?\s*$/.test(e.getAttribute('onclick')) && !(e.tabIndex >= 0));
+    const describe = e => (String(e.className || e.tagName).split(' ')[0]) + '[' + (e.getAttribute('onclick') || '').slice(0, 14) + ']';
+    const g0 = groups[0];
+    const screens = [
+      ['shop', () => { currentPersonId = P('Mason').id; nav('shop'); }],
+      ['what-size', () => { currentPersonId = P('Mason').id; nav('what-size'); }],
+      ['brands', () => nav('brands')], ['history', () => nav('history')], ['memory', () => nav('memory')],
+      ['reminder-settings', () => nav('reminder-settings')], ['vault', () => nav('vault')], ['size-search', () => nav('size-search')],
+      ['shopping-list', () => nav('shopping-list')], ['group-detail', () => { currentGroupId = g0 && g0.id; nav('group-detail'); }],
+    ];
+    for (const [id, fn] of screens) {
+      try { fn(); await sleep(450); } catch (e) { outN.push(id + ' error ' + e.message); continue; }
+      const root = document.getElementById('screen-' + id); if (!root) { outN.push(id + ': no screen'); continue; }
+      const u = unnamed(root); if (u.length) outN.push(`${id}:${u.length} e.g. ${describe(u[0])}`);
+      const nf = notFocusable(root); if (nf.length) outK.push(`${id}:${nf.length} e.g. ${describe(nf[0])}`);
+    }
+    // switches say on/off, and keep saying it after a flip
+    nav('reminder-settings'); await sleep(300);
+    const sw = document.getElementById('rem-seasonal');
+    const st = () => sw && sw.getAttribute('role') === 'switch' && sw.getAttribute('aria-checked') === String(sw.classList.contains('on'));
+    const a = st(); sw && toggleSetting('rem-seasonal'); await sleep(50); const b = st(); sw && toggleSetting('rem-seasonal'); await sleep(50);
+    if (!a || !b) outN.push('Seasonal switch on/off not announced (' + (sw && sw.getAttribute('aria-checked')) + ')');
+    nav('home'); await sleep(200); currentPersonId = P('Mason').id;
+    for (const m of document.querySelectorAll('.modal-overlay')) {
+      if (m.id === 'modal-barcode') continue;
+      openModal(m.id); await sleep(120);
+      const u = unnamed(m); if (u.length) outN.push(`${m.id}:${u.length} e.g. ${describe(u[0])}`);
+      const nf = notFocusable(m); if (nf.length) outK.push(`${m.id}:${nf.length} e.g. ${describe(nf[0])}`);
+      if (m.id === 'modal-confirm') closeConfirm(false); else closeModal(m.id); await sleep(60);
+    }
+    nav('home'); await sleep(150);
+    ok('a11y.more_screens_and_popups_named', outN.length === 0, outN.join(' ; '));
+    ok('keyboard.more_screens_and_popups_reachable', outK.length === 0, outK.join(' ; '));
+  }
+
+  // Growth tracking across many years: a kid with 22 entries logged out of order — newest sets the current sizes,
+  // list is newest-first with real dates, the chart has no NaN and its date labels don't sit on top of each other
+  {
+    const out = []; const liam = P('Liam'); const keep = JSON.parse(JSON.stringify({ growth: liam.growth || [], shirt: liam.shirt, pants: liam.pants, shoes: liam.shoes }));
+    try {
+      currentPersonId = liam.id; nav('profile'); await sleep(300);
+      const dates = []; for (let y = 2018; y <= 2026; y++) for (const m of ['02-10', '06-15', '10-20']) dates.push(`${y}-${m}`);
+      const td = todayStr(); const use = dates.filter(d => d <= td).slice(-22);
+      const order = use.map((d, i) => [d, (i * 7) % use.length]).sort((a, b) => a[1] - b[1]).map(x => x[0]); // shuffled
+      liam.growth = [];
+      for (const d of order) { const i = use.indexOf(d); initGrowthModal(); await sleep(20); setv('gr-shirt', String(4 + Math.floor(i / 3))); setv('gr-shoes', (8 + i * 0.5) + 'C'); setv('gr-date', d); saveGrowthEntry(); await sleep(20); }
+      const newest = use[use.length - 1]; const ni = use.length - 1;
+      if (liam.growth.length !== use.length) out.push('entries ' + liam.growth.length + '/' + use.length);
+      if (liam.shirt !== String(4 + Math.floor(ni / 3))) out.push('current shirt ' + liam.shirt + ' (newest says ' + (4 + Math.floor(ni / 3)) + ')');
+      if (liam.growth[0].date !== newest) out.push('not newest-first in data: ' + liam.growth[0].date);
+      const t = performance.now(); renderProfile(); const ms = performance.now() - t; await sleep(300);
+      if (ms > 200) out.push('profile render ' + Math.round(ms) + ' ms');
+      const rows = [...document.querySelectorAll('#pf-growth .growth-date')].map(e => e.textContent.trim());
+      if (rows.length !== use.length) out.push('rows shown ' + rows.length);
+      const fmt = d => parseLocalDate(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+      if (rows[0] !== fmt(newest) || rows[rows.length - 1] !== fmt(use[0])) out.push('order ' + rows[0] + ' … ' + rows[rows.length - 1]);
+      const svg = document.querySelector('#pf-growth svg');
+      if (!svg) out.push('no chart'); else {
+        if (/NaN|undefined|Infinity/.test(svg.outerHTML)) out.push('chart has NaN/undefined');
+        const lbl = [...svg.querySelectorAll('text')].map(e => e.getBoundingClientRect()).filter(r => r.width > 0).sort((a, b) => a.left - b.left);
+        for (let i = 1; i < lbl.length; i++) if (lbl[i].left < lbl[i - 1].right - 0.5) { out.push(`chart date labels overlap (${i - 1}/${i} of ${lbl.length})`); break; }
+        const r = svg.getBoundingClientRect(); if (r.right > innerWidth + 2) out.push('chart wider than screen');
+      }
+      saveData(); loadData(); if ((P('Liam').growth || []).length !== use.length) out.push('not all entries survived reload');
+    } catch (e) { out.push('error ' + e.message); }
+    const L = P('Liam'); Object.assign(L, keep); saveData(); nav('home'); await sleep(150);
+    ok('growth.many_years_22_entries', out.length === 0, out.join(' ; '));
+  }
+
+  // Importing a backup while Home is filtered by a group or a search is typed: the people just imported are visible
+  // (it looked like the import did nothing, like #35)
+  {
+    const out = []; const before = people.map(p => p.id); const g = groups[0];
+    try {
+      nav('home'); await sleep(200);
+      activeGroupFilter = g && g.id; const s = document.getElementById('home-search'); s.value = 'Mason'; renderHome(); await sleep(150);
+      await _doImport({ people: [{ id: 'imp_fil_1', name: 'Imported Ivy', rel: 'Kid', shirt: '6' }, { id: 'imp_fil_2', name: 'Imported Ike', rel: 'Kid', shirt: '7' }], groups: [] }); await sleep(400);
+      const txt = document.getElementById('people-list').innerText;
+      if (!/Imported Ivy/.test(txt) || !/Imported Ike/.test(txt)) out.push('imported people hidden on Home (filter:' + activeGroupFilter + ' search:"' + s.value + '")');
+      if (!/Imported 2/.test(toastText())) out.push('toast: ' + toastText());
+    } catch (e) { out.push('error ' + e.message); }
+    people = people.filter(p => before.includes(p.id)); activeGroupFilter = null; const s = document.getElementById('home-search'); if (s) s.value = '';
+    saveData(); renderHome(); await sleep(150);
+    ok('import.visible_with_filter_or_search_on', out.length === 0, out.join(' ; '));
+  }
+
+  // A backup whose groups are missing their name or emoji (older version / hand-edited) never shows "undefined",
+  // "null" or "[object Object]" on Home chips, person tags, Groups, a group page, profile or Copy Sizes To
+  {
+    const out = []; const before = people.map(p => p.id); const gBefore = groups.map(g => g.id);
+    try {
+      await _doImport({ people: [{ id: 'imp_g_1', name: 'Gina Group', rel: 'Other', shirt: 'M', groupIds: ['oldg1', 'oldg2', 'oldg3'] }],
+        groups: [{ id: 'oldg1' }, { id: 'oldg2', name: 42, emoji: null }, { id: 'oldg3', name: { x: 1 }, emoji: ['🎄'] }] }); await sleep(300);
+      const bad = /undefined|null|\[object|NaN/;
+      const look = async (label, fn, rootSel) => { fn(); await sleep(350); const t = (document.querySelector(rootSel) || {}).innerText || ''; const m = t.match(/.{0,20}(undefined|null|\[object|NaN).{0,10}/); if (m) out.push(label + ': "' + m[0].replace(/\s+/g, ' ') + '"'); };
+      await look('home', () => nav('home'), '#screen-home');
+      await look('groups', () => nav('groups'), '#screen-groups');
+      await look('group page', () => { currentGroupId = 'oldg1'; nav('group-detail'); }, '#screen-group-detail');
+      await look('profile', () => { currentPersonId = 'imp_g_1'; nav('profile'); }, '#screen-profile');
+      await look('gift', () => { currentPersonId = 'imp_g_1'; nav('gift-detail'); }, '#screen-gift-detail');
+      await look('add/edit', () => { editingPersonId = 'imp_g_1'; nav('add'); }, '#screen-add');
+      const ng = groups.filter(g => /^oldg/.test(g.id));
+      if (ng.some(g => typeof g.name !== 'string' || !g.name.trim() || typeof g.emoji !== 'string')) out.push('stored groups not repaired: ' + JSON.stringify(ng).slice(0, 120));
+    } catch (e) { out.push('error ' + e.message); }
+    editingPersonId = null;
+    people = people.filter(p => before.includes(p.id)); groups = groups.filter(g => gBefore.includes(g.id)); saveData(); nav('home'); await sleep(150);
+    ok('import.groups_missing_fields_no_undefined', out.length === 0, out.join(' ; '));
+  }
+
+  // Share card / contact (vCard) for the self profile set up with only an age, a dog and a baby:
+  // no made-up birthday goes into the contact, pets get their own sizes with units, nothing says "undefined"
+  {
+    const out = [];
+    try {
+      const jen = people.find(p => p.isSelf);
+      if (jen && jen.bdayApprox) { const v = generateVcf(jen); if (/BDAY:/.test(v)) out.push('self (age only) contact gets a made-up birthday: ' + (v.match(/BDAY:\d+/) || [''])[0]); }
+      const max = P('Max'); const mt = buildSizeText(max); const mv = generateVcf(max);
+      if (!/Collar: 16in/.test(mt) || !/Harness: L/.test(mt) || !/Weight: 65 lb\b/.test(mt) || /lblbs|lb lbs/.test(mt)) out.push('dog text: ' + mt);
+      if (/Shirt|Pants|Shoes/.test(mt)) out.push('dog text has clothing sizes');
+      const noah = P('Baby Noah'); const nt = buildSizeText(noah); const nv = generateVcf(noah);
+      if (!/Shirt: 12-18M/.test(nt)) out.push('baby text: ' + nt);
+      if (!/BDAY:20250701/.test(nv)) out.push('baby contact birthday: ' + (nv.match(/BDAY:\S*/) || ['none'])[0]);
+      for (const [who, txt] of [['dog', mt + mv], ['baby', nt + nv]]) if (/undefined|null|NaN/.test(txt)) out.push(who + ' has undefined/null');
+      // the share pop-up for each
+      for (const n of ['Max', 'Baby Noah']) {
+        currentPersonId = P(n).id; nav('profile'); await sleep(200); openShareModal(); await sleep(250);
+        const st = document.getElementById('modal-share').innerText;
+        if (/undefined|null|NaN/.test(st)) out.push(n + ' share pop-up: undefined');
+        if (!st.includes(n)) out.push(n + ' share pop-up missing name');
+        closeModal('modal-share'); await sleep(80);
+      }
+      if (jen) { currentPersonId = jen.id; nav('profile'); await sleep(200); openShareModal(); await sleep(250);
+        const st = document.getElementById('modal-share').innerText; closeModal('modal-share');
+        if (jen.bdayApprox && /🎂|birthday/i.test(st)) out.push('self share pop-up mentions a birthday'); }
+    } catch (e) { out.push('error ' + e.message); }
+    nav('home'); await sleep(150);
+    ok('share.self_age_only_dog_baby_cards', out.length === 0, out.join(' ; '));
+  }
+
+  // Nothing covers a button: on the main screens, every visible tappable thing gets the tap at its centre
+  // (no invisible layer, badge or neighbour sitting on top of it)
+  {
+    const out = [];
+    const tapSel = 'button, a[href], [onclick], [role=button], [role=switch], input, select, textarea';
+    const scanScreen = async (label, fn, rootId) => {
+      fn(); await sleep(450);
+      const root = document.getElementById(rootId); if (!root) return;
+      const tb = document.querySelector('.tab-bar').getBoundingClientRect();
+      const hdr = [...document.querySelectorAll('.hdr, header, [class*=header]')].filter(e => e.offsetParent !== null && getComputedStyle(e).position.match(/fixed|sticky/)).map(e => e.getBoundingClientRect());
+      const sc = [root, ...root.querySelectorAll('*')].find(e => e.scrollHeight > e.clientHeight + 10 && /auto|scroll/.test(getComputedStyle(e).overflowY)) || root;
+      const seen = new Set();
+      for (let pass = 0; pass < 12; pass++) {
+        for (const el of root.querySelectorAll(tapSel)) {
+          if (seen.has(el) || el.offsetParent === null || el.classList.contains('card-swipe-delete') || el.closest('.card-swipe-delete')) continue;
+          const r = el.getBoundingClientRect(); if (r.width < 4 || r.height < 4) continue;
+          const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+          if (cx < 0 || cx > innerWidth || cy < 0 || cy >= tb.top - 1 || hdr.some(h => cy >= h.top && cy <= h.bottom)) continue;
+          if (getComputedStyle(el).visibility === 'hidden' || getComputedStyle(el).pointerEvents === 'none') continue;
+          seen.add(el);
+          const hit = document.elementFromPoint(cx, cy);
+          if (!hit || el.contains(hit) || hit.contains(el)) continue;
+          if (hit.closest('label') && hit.closest('label').contains(el)) continue;
+          out.push(`${label}: ${(el.className || el.tagName).toString().slice(0, 24)}"${(el.innerText || el.getAttribute('aria-label') || '').trim().slice(0, 14)}" covered by ${(hit.className || hit.tagName).toString().slice(0, 24)}"${(hit.innerText || '').trim().slice(0, 14)}"`);
+        }
+        if (sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 2) break;
+        sc.scrollTop += Math.max(200, sc.clientHeight - 150); await sleep(120);
+      }
+      sc.scrollTop = 0;
+    };
+    await scanScreen('home', () => nav('home'), 'screen-home');
+    await scanScreen('profile', () => { currentPersonId = P('Mason').id; nav('profile'); }, 'screen-profile');
+    await scanScreen('dog', () => { currentPersonId = P('Max').id; nav('profile'); }, 'screen-profile');
+    await scanScreen('gift', () => { currentPersonId = P('Olivia').id; nav('gift-detail'); }, 'screen-gift-detail');
+    await scanScreen('family', () => nav('family'), 'screen-family');
+    await scanScreen('settings', () => nav('settings'), 'screen-settings');
+    await scanScreen('add', () => { editingPersonId = null; nav('add'); }, 'screen-add');
+    await scanScreen('groups', () => nav('groups'), 'screen-groups');
+    nav('home'); await sleep(150);
+    ok('ui.no_button_covered_by_another', out.length === 0, out.slice(0, 6).join(' ; ') + (out.length > 6 ? ` (+${out.length - 6} more)` : ''));
+  }
+
   // ---------- Early-access signup really sends ----------
   if (typeof submitEarlyAccess === 'function') {
     const _f = window.fetch; let sent = null;
