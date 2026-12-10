@@ -226,6 +226,7 @@ async () => {
   const csTxt = document.getElementById('copy-sizes-list')?.innerText || '';
   const ty = P('Cousin Ty');
   document.querySelector(`#copy-sizes-list [onclick="copySizesTo('${mason.id}','${ty.id}')"]`)?.click(); await sleep(250);
+  if (document.getElementById('modal-confirm').classList.contains('show')) { closeConfirm(true); await sleep(200); } // Ty already has a shirt size: it asks first (#96)
   ok('copysizes.targets_and_result', !/\bMax\b|Whiskers|\bMason\b/.test(csTxt) && ty.pants === '14' && ty.shirt === 'Youth L (14)' && !document.getElementById('modal-copy-sizes').classList.contains('show'), `list:${csTxt.replace(/\s+/g, ' ').slice(0, 80)} ty:${ty.shirt}/${ty.pants}`);
   // Share card + vCard content
   const dee = P("Aunt Dee O'Brien"); currentPersonId = dee.id; nav('profile'); await sleep(200);
@@ -1615,6 +1616,198 @@ async () => {
     await scanScreen('groups', () => nav('groups'), 'screen-groups');
     nav('home'); await sleep(150);
     ok('ui.no_button_covered_by_another', out.length === 0, out.slice(0, 6).join(' ; ') + (out.length > 6 ? ` (+${out.length - 6} more)` : ''));
+  }
+
+  // ---------- 2026-12-10 ----------
+  // "Me" without a profile (#92) + leaving "Your Profile" setup by a tab must not make the next person "you" (#93):
+  // a fresh app, Skip, start "Set up my profile", tap the People tab instead of Cancel, + a kid, Edit someone, then the header icon
+  {
+    const out = []; const SKKEY = 'sizekeeper_v1', keep = localStorage.getItem(SKKEY);
+    localStorage.removeItem(SKKEY);
+    try {
+      const fe = await openFrame(375, 812); const fw = fe.contentWindow, fd = fe.contentDocument;
+      try { fw.navigator.vibrate = () => true; } catch (e) {}
+      const fset = (id, v) => { const e = fd.getElementById(id); if (!e) return; e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); };
+      const fsave = () => [...fd.querySelectorAll('#screen-add button')].find(b => b.textContent.trim() === 'Save')?.click();
+      const fpeople = () => fw.eval('people');
+      [...fd.querySelectorAll('#screen-onboard button')].find(b => b.textContent.trim() === 'Skip')?.click(); await sleep(500);
+      fd.querySelector("[onclick*=\"startFirstPerson('Myself'\"]")?.click(); await sleep(400);
+      if (!/your profile/i.test(fd.getElementById('add-title').textContent)) out.push('self setup did not open');
+      fd.querySelector('.tab-bar [onclick*="switchTab(\'home\')"]')?.click(); await sleep(350);
+      fd.querySelector('#screen-home button.fab')?.click(); await sleep(350);
+      const t1 = fd.getElementById('add-title').textContent;
+      if (!/new person/i.test(t1)) out.push(`+ after leaving setup opens "${t1}"`);
+      const relGrid = fd.getElementById('rel-grid'); if (!relGrid || relGrid.offsetParent === null) out.push('relationship chips hidden on + form');
+      [...fd.querySelectorAll('#screen-add .rel-btn')].find(b => b.textContent.trim().endsWith('Kid'))?.click(); await sleep(80);
+      fset('add-name', 'Kiddo'); fset('add-shirt', '5T'); fsave(); await sleep(500);
+      [...fd.querySelectorAll('#screen-add .rel-btn')].length;
+      fw.eval("nav('home')"); await sleep(300);
+      fd.querySelector('#screen-home button.fab')?.click(); await sleep(300);
+      [...fd.querySelectorAll('#screen-add .rel-btn')].find(b => b.textContent.trim().endsWith('Mom'))?.click(); await sleep(80);
+      fset('add-name', 'Grandma Rose'); fset('add-shirt', 'L'); fsave(); await sleep(500);
+      const kid = fpeople().find(p => p.name === 'Kiddo');
+      if (!kid) out.push('Kiddo not saved'); else if (kid.isSelf) out.push('Kiddo saved as "me"');
+      fw.eval("nav('home')"); await sleep(300);
+      if (!/Kiddo/.test(fd.getElementById('screen-home').innerText)) out.push('Kiddo not on Home');
+      // header icon with no profile of your own: leads to setting it up, never to someone else's page (#92)
+      const av = fd.getElementById('hdr-avatar');
+      if (!/set up/i.test(av.getAttribute('aria-label') || av.title || '')) out.push(`header icon named "${av.getAttribute('aria-label') || av.title}"`);
+      if (/Grandma|Kiddo/.test(av.title + av.innerText)) out.push('header shows someone else');
+      av.click(); await sleep(400);
+      const scr = fw.eval('currentScreen'), t2 = fd.getElementById('add-title').textContent;
+      if (scr !== 'add' || !/your profile/i.test(t2)) out.push(`header icon opened ${scr}${scr === 'profile' ? ' of ' + (fpeople().find(p => p.id === fw.eval('currentPersonId')) || {}).name : ''} "${t2}"`);
+      // leave again via a tab, then Edit Grandma and save: she must not become "me"
+      fd.querySelector('.tab-bar [onclick*="switchTab(\'family\')"]')?.click(); await sleep(300);
+      const gma = fpeople().find(p => p.name === 'Grandma Rose');
+      fw.eval(`currentPersonId=${JSON.stringify(gma.id)};nav('profile')`); await sleep(300);
+      fd.querySelector('#screen-profile .nav-action')?.click(); await sleep(300);
+      fset('add-shirt', 'XL'); fsave(); await sleep(450);
+      if (fpeople().find(p => p.name === 'Grandma Rose')?.isSelf) out.push('editing Grandma made her "me"');
+      // now really set up "me" from the header icon
+      fw.eval("nav('home')"); await sleep(250); fd.getElementById('hdr-avatar').click(); await sleep(400);
+      fset('add-name', 'Rizz Test'); fset('add-age', '30'); fsave(); await sleep(500);
+      const selves = fpeople().filter(p => p.isSelf).map(p => p.name);
+      if (selves.join() !== 'Rizz Test') out.push('"me" profiles: ' + (selves.join() || 'none'));
+      fw.eval("nav('home')"); await sleep(250);
+      const av2 = fd.getElementById('hdr-avatar');
+      if (!/my profile/i.test(av2.getAttribute('aria-label') || '')) out.push(`header after setup named "${av2.getAttribute('aria-label')}"`);
+      av2.click(); await sleep(350);
+      const cur = fpeople().find(p => p.id === fw.eval('currentPersonId'));
+      if (fw.eval('currentScreen') !== 'profile' || !cur || cur.name !== 'Rizz Test') out.push('header icon after setup opened ' + fw.eval('currentScreen') + ' ' + (cur && cur.name));
+      const ferrs = (fw.__errs || []).slice(); if (ferrs.length) out.push('errors: ' + ferrs.join('|').slice(0, 80));
+      fe.remove();
+    } catch (e) { out.push('error ' + e.message); }
+    if (keep) localStorage.setItem(SKKEY, keep); else localStorage.removeItem(SKKEY);
+    saveData();
+    ok('me.header_icon_and_setup_never_pick_someone_else', out.length === 0, out.join(' ; '));
+  }
+
+  // Importing someone else's backup (their own profile is marked "me") keeps one "me" (#94): the imported person
+  // shows on Home like everyone else, the greeting and header stay yours; a saved file with two "me"s is repaired on load
+  {
+    const out = [];
+    const me0 = people.find(p => p.isSelf);
+    try {
+      if (!me0) out.push('no self profile in the test family');
+      await _doImport({ people: [{ id: 'imp_me_pam', name: 'Pam Import', isSelf: true, rel: 'Other', shirt: 'S', pants: '6', shoes: '8' }, { id: 'imp_kid_pam', name: 'Pam Kid', rel: 'Kid', shirt: '6' }], groups: [] });
+      await sleep(250);
+      const pam = P('Pam Import');
+      if (!pam) out.push('Pam not imported'); else if (pam.isSelf) out.push('Pam imported as a second "me"');
+      nav('home'); await sleep(250);
+      const ht = document.getElementById('screen-home').innerText;
+      if (!/Pam Import/.test(ht)) out.push('Pam not shown on Home');
+      if (me0 && !new RegExp(me0.name, 'i').test(ht.split('\n').slice(0, 6).join(' ')) && /pam/i.test(ht.split('\n').slice(0, 6).join(' '))) out.push('greeting switched to Pam');
+      if (me0 && document.getElementById('hdr-avatar').title !== me0.name) out.push('header now ' + document.getElementById('hdr-avatar').title);
+      if ((stored().people || []).filter(p => p.isSelf).length !== 1) out.push('saved "me" count ' + (stored().people || []).filter(p => p.isSelf).length);
+      // a saved file that already has two "me"s (from an older import) comes back with one
+      const s = stored(); const two = s.people.map(p => p.id === 'imp_me_pam' ? { ...p, isSelf: true } : p);
+      localStorage.setItem('sizekeeper_v1', JSON.stringify({ ...s, people: two }));
+      loadData(); await sleep(50);
+      const selves = people.filter(p => p.isSelf).map(p => p.name);
+      if (selves.length !== 1 || (me0 && selves[0] !== me0.name)) out.push('after load: ' + selves.join('/'));
+    } catch (e) { out.push('error ' + e.message); }
+    people = people.filter(p => !/^imp_(me|kid)_pam$/.test(p.id)); if (me0) { const m = people.find(p => p.id === me0.id); if (m) m.isSelf = true; }
+    saveData(); nav('home'); await sleep(150);
+    ok('import.someone_elses_backup_keeps_one_me', out.length === 0, out.join(' ; '));
+  }
+
+  // Growth chart with mixed kinds of sizes (#95): 12-18M → 2T → 3T → 5 → 7 → Youth M → Youth L (14), shoes 4C → 13C → 1Y → 5Y,
+  // logged out of order: every line climbs (never drops) and grown-up letter sizes (S → M → L → XL) chart too
+  {
+    const out = [];
+    const mk = (name, rel, growth) => { const p = { id: 'grmix_' + name.replace(/\W/g, ''), name, rel, av: name[0], avClass: AV_CLASSES[0], shirt: '', pants: '', shoes: '', growth, groupIds: [], wishlist: [], history: [] }; people.push(p); return p; };
+    const lineYs = color => { const path = [...document.querySelectorAll('#pf-growth svg path')].find(e => e.getAttribute('stroke') === color); if (!path) return null; return [...path.getAttribute('d').matchAll(/[ML]([\d.]+),([\d.]+)/g)].map(m => +m[2]); };
+    try {
+      const kidG = [
+        ['2023-06-01', '5', '6', '13C'], ['2020-01-10', '12-18M', '12-18M', '4C'], ['2021-02-01', '2T', '2T', '7C'], ['2025-09-01', 'Youth L (14)', '14', '5Y'],
+        ['2022-03-01', '3T', '4T', '10C'], ['2024-08-01', 'Youth M', '10 Husky', '3Y'], ['2023-12-01', '7', '8', '1Y'],
+      ].map(([date, shirt, pants, shoes]) => ({ date, shirt, pants, shoes }));
+      kidG.sort((a, b) => b.date.localeCompare(a.date));
+      const kid = mk('Growth Mix', 'Kid', kidG);
+      currentPersonId = kid.id; nav('profile'); await sleep(300);
+      for (const [lbl, color] of [['shirt', 'var(--gold)'], ['pants', 'var(--green)'], ['shoes', 'var(--steelL)']]) {
+        const ys = lineYs(color);
+        if (!ys || ys.length < 7) { out.push(`${lbl}: ${ys ? ys.length : 0} points (want 7)`); continue; }
+        if (ys.some(isNaN)) out.push(lbl + ': NaN');
+        const drops = ys.map((y, i) => i && y > ys[i - 1] + 0.01 ? i : 0).filter(Boolean);
+        if (drops.length) out.push(`${lbl} drops at point ${drops.join(',')} (${ys.map(Math.round).join(' ')})`);
+      }
+      if (/NaN|undefined/.test(document.getElementById('pf-growth').innerHTML)) out.push('NaN/undefined in chart');
+      const adult = mk('Grown Letters', 'Partner', [['2026-06-01', 'XL'], ['2025-06-01', 'L'], ['2024-06-01', 'M'], ['2023-06-01', 'S']].map(([date, shirt]) => ({ date, shirt })));
+      currentPersonId = adult.id; renderGrowth(adult); await sleep(100);
+      const ays = lineYs('var(--gold)');
+      if (!ays || ays.length !== 4) out.push('adult S→XL: no shirt line'); else if (!ays.every((y, i) => !i || y < ays[i - 1])) out.push('adult S→XL line not climbing ' + ays.map(Math.round).join(' '));
+    } catch (e) { out.push('error ' + e.message); }
+    people = people.filter(p => !String(p.id).startsWith('grmix_')); saveData(); nav('home'); await sleep(150);
+    ok('growth.chart_mixed_size_kinds_climb', out.length === 0, out.join(' ; '));
+  }
+
+  // Copy Sizes To someone who already has sizes asks first and says what changes (#96); Cancel keeps their sizes,
+  // Replace copies; copying to someone with no sizes just copies
+  {
+    const out = [];
+    const src = P('Mason'), dst = P('Grandpa Lou');
+    const keepD = { shirt: dst.shirt, pants: dst.pants, shoes: dst.shoes, hoodie: dst.hoodie, hat: dst.hat, ring: dst.ring };
+    const blank = { id: 'cs_blank_bea', name: 'Blank Bea', rel: 'Friend', av: 'B', avClass: AV_CLASSES[1], shirt: '', pants: '', shoes: '', groupIds: [], wishlist: [], history: [] };
+    people.push(blank); saveData();
+    try {
+      currentPersonId = src.id; nav('profile'); await sleep(250);
+      openCopySizesModal(); await sleep(250);
+      document.querySelector(`#copy-sizes-list [onclick="copySizesTo('${src.id}','${dst.id}')"]`)?.click(); await sleep(250);
+      const asked = document.getElementById('modal-confirm').classList.contains('show');
+      const msg = (document.getElementById('confirm-title').textContent + ' ' + document.getElementById('confirm-msg').textContent);
+      if (!asked) out.push('did not ask before replacing Grandpa Lou\'s sizes');
+      else {
+        if (!/Grandpa Lou/.test(msg) || !msg.includes(keepD.shirt) || !msg.includes(src.shirt)) out.push('question: ' + msg.slice(0, 90));
+        closeConfirm(false); await sleep(200);
+        const s = stored().people.find(p => p.id === dst.id);
+        if (dst.shirt !== keepD.shirt || s.shirt !== keepD.shirt || dst.shoes !== keepD.shoes) out.push('Cancel still copied');
+        openCopySizesModal(); await sleep(200);
+        document.querySelector(`#copy-sizes-list [onclick="copySizesTo('${src.id}','${dst.id}')"]`)?.click(); await sleep(250);
+        closeConfirm(true); await sleep(200);
+        const s2 = stored().people.find(p => p.id === dst.id);
+        if (dst.shirt !== src.shirt || s2.shirt !== src.shirt || s2.shoes !== src.shoes) out.push('Replace did not copy: ' + s2.shirt + '/' + s2.shoes);
+      }
+      openCopySizesModal(); await sleep(200);
+      document.querySelector(`#copy-sizes-list [onclick="copySizesTo('${src.id}','cs_blank_bea')"]`)?.click(); await sleep(250);
+      if (document.getElementById('modal-confirm').classList.contains('show')) { out.push('asked for someone with no sizes'); closeConfirm(true); await sleep(150); }
+      const b = stored().people.find(p => p.id === 'cs_blank_bea');
+      if (!b || b.shirt !== src.shirt || b.pants !== src.pants) out.push('Bea did not get the sizes');
+      if (document.getElementById('modal-copy-sizes').classList.contains('show')) out.push('Copy pop-up left open');
+    } catch (e) { out.push('error ' + e.message); }
+    Object.assign(dst, keepD); people = people.filter(p => p.id !== 'cs_blank_bea'); saveData(); nav('home'); await sleep(150);
+    ok('copysizes.asks_before_replacing_sizes', out.length === 0, out.join(' ; '));
+  }
+
+  // Birthdays on the edges: a baby born today is not "Birthday today! Turning 0" and gets no birthday alert;
+  // leap-day birthdays and the New Year rollover count the right days and "Turning" matches the age shown afterwards
+  {
+    const out = []; const RD = window.Date;
+    const at = (iso, fn) => { const t = new RD(iso + 'T12:00:00').getTime(); class FD extends RD { constructor(...a) { if (a.length) super(...a); else super(t); } static now() { return t; } } window.Date = FD; try { return fn(); } finally { window.Date = RD; } };
+    const baby = { id: 'bd_edge_baby', name: 'Newborn Nia', rel: 'Kid', av: 'N', avClass: AV_CLASSES[2], shirt: 'NB', pants: '', shoes: '', groupIds: [], wishlist: [], history: [], birthday: '' };
+    try {
+      // baby born "today"
+      const tdy = new RD(); baby.birthday = `${tdy.getFullYear()}-${String(tdy.getMonth() + 1).padStart(2, '0')}-${String(tdy.getDate()).padStart(2, '0')}`;
+      people.push(baby); saveData();
+      const nb = nextBirthday(baby.birthday);
+      if (nb.days === 0 || nb.turning !== 1) out.push(`newborn: ${nb.days} days, turning ${nb.turning}`);
+      if (skCollectAlerts().some(a => /Newborn Nia/.test(a.title) && /birthday/i.test(a.title))) out.push('newborn gets a birthday alert');
+      currentPersonId = baby.id; nav('gift-detail'); await sleep(250);
+      const gt = document.getElementById('screen-gift-detail').innerText;
+      if (/birthday today|turning 0/i.test(gt)) out.push('gift view: ' + (gt.match(/.*(birthday today|turning 0).*/i) || [''])[0].slice(0, 60));
+      // leap day (born 2016-02-29) in a non-leap and a leap year; New Year rollover
+      const cases = [
+        ['2027-02-27', '2016-02-29', 2, 11], ['2027-03-01', '2016-02-29', 0, 11], ['2028-02-28', '2016-02-29', 1, 12], ['2028-02-29', '2016-02-29', 0, 12],
+        ['2026-12-31', '2010-01-01', 1, 17], ['2027-01-01', '2010-01-01', 0, 17], ['2027-01-02', '2010-01-01', 364, 18],
+      ];
+      for (const [today, bd, days, turning] of cases) {
+        const r = at(today, () => { const n = nextBirthday(bd); return { days: n.days, turning: n.turning, ageAfter: n.days === 0 ? ageYears(bd) : null }; });
+        if (r.days !== days || r.turning !== turning) out.push(`${bd} on ${today}: ${r.days} days, turning ${r.turning} (want ${days}, ${turning})`);
+        if (r.ageAfter !== null && r.ageAfter !== turning) out.push(`${bd} on ${today}: birthday today but age shows ${r.ageAfter}`);
+      }
+    } catch (e) { window.Date = RD; out.push('error ' + e.message); }
+    people = people.filter(p => p.id !== 'bd_edge_baby'); saveData(); nav('home'); await sleep(150);
+    ok('birthdays.newborn_leap_day_new_year', out.length === 0, out.join(' ; '));
   }
 
   // ---------- Early-access signup really sends ----------

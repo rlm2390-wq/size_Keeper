@@ -74,6 +74,13 @@ name/emoji (no "undefined" anywhere); the contact card for a self profile set up
 and the dog's and baby's share text/contact are right; nothing covers a button (every tappable thing on 8 screens gets the tap
 at its centre).
 
+Added 2026-12-10: the header person icon with no profile of your own leads to setting it up (never to Grandma's page, #92);
+leaving "Your Profile" setup by a tab doesn't turn the next person added (or edited) into "you" (#93); importing someone
+else's backup that has their own "me" keeps one "me" and shows them on Home (a saved file with two is repaired, #94); the
+growth chart climbs for mixed kinds of sizes (12-18M → 2T → 5 → Youth M; 13C → 1Y; adult S → XL, #95); Copy Sizes To asks
+before replacing someone's sizes and says what changes (#96); a baby born today is not "Birthday today! Turning 0" (#97),
+and leap-day and New Year birthdays count the right days.
+
 Run from the repo root:
 
     python3 -m http.server 8765 &

@@ -2038,6 +2038,9 @@ const BRANDS = [
 // SCREEN NAVIGATION
 // ══════════════════════════════════════════════════
 function nav(target) {
+  // Leaving "Your Profile" setup any other way than Save/Cancel (a tab, the header, Back) must not turn
+  // the next person added — or edited — into "you"
+  try { if (currentScreen === 'add' && target !== 'add') _nextPersonIsSelf = false; } catch (e) {}
   prevScreen = currentScreen;
   const next = document.getElementById('screen-' + target);
   if (!next) { console.warn('No screen: screen-' + target); return; }
@@ -2625,7 +2628,8 @@ function savePerson() {
     fitNotes,
     photos: existing?.photos || [],
     customPresets: existing?.customPresets || [],
-    isSelf: existing?.isSelf || _nextPersonIsSelf,
+    // Editing never changes who "you" are, and there is only ever one "you"
+    isSelf: existing ? !!existing.isSelf : (_nextPersonIsSelf && !people.some(x => x.isSelf)),
     favBrands: existing?.favBrands || [],
     growth: existing?.growth || [],
     history: existing?.history || [],
@@ -3829,6 +3833,8 @@ function nextBirthday(bdayStr, from) {
   const today = new Date(f.getFullYear(), f.getMonth(), f.getDate());
   let next = new Date(today.getFullYear(), bd.getMonth(), bd.getDate());
   if (next < today) next = new Date(today.getFullYear() + 1, bd.getMonth(), bd.getDate());
+  // A baby born today has their first birthday next year — not "Birthday today! Turning 0"
+  if (next.getFullYear() <= bd.getFullYear()) next = new Date(bd.getFullYear() + 1, bd.getMonth(), bd.getDate());
   return { days: Math.round((next - today) / 86400000), next, turning: next.getFullYear() - bd.getFullYear() };
 }
 // Safe to drop inside onclick="fn('...')": JS-escapes quotes/backslashes, then HTML-escapes.
@@ -4326,8 +4332,8 @@ function openCopySizesModal() {
       <div class="card" style="margin-bottom:6px;" onclick="copySizesTo('${src.id}','${p.id}')">
         <div class="av ${p.avClass}" style="width:36px;height:36px;font-size:16px;border-radius:10px;">${p.av}</div>
         <div style="flex:1;">
-          <div style="font-size:14px;font-weight:700;color:var(--off);overflow-wrap:anywhere;">${p.name}</div>
-          <div style="font-size:11px;font-family:var(--fm);color:var(--muted);">${p.rel||''}${p.shirt?' · Shirt '+p.shirt:''}</div>
+          <div style="font-size:14px;font-weight:700;color:var(--off);overflow-wrap:anywhere;">${escHTML(p.name)}</div>
+          <div style="font-size:11px;font-family:var(--fm);color:var(--muted);">${escHTML(p.rel||'')}${p.shirt?' · Shirt '+escHTML(p.shirt):''}</div>
         </div>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--steelL)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
       </div>`).join('');
@@ -4341,10 +4347,19 @@ function copySizesTo(srcId, destId) {
   if (!src || !dest) return;
   if (srcId === destId) { showToast('Cannot copy to the same person'); return; }
   const sizeFields = ['shirt','pants','shoes','hoodie','hat','ring'];
-  sizeFields.forEach(f => { if (src[f]) dest[f] = src[f]; });
-  saveData();
+  const labels = {shirt:'Shirt',pants:'Pants',shoes:'Shoes',hoodie:'Hoodie',hat:'Hat',ring:'Ring'};
+  const doCopy = () => {
+    sizeFields.forEach(f => { if (src[f]) dest[f] = src[f]; });
+    saveData();
+    if (currentScreen === 'profile') renderProfile();
+    showToast(`Sizes copied to ${dest.name}`);
+  };
   closeModal('modal-copy-sizes');
-  showToast(`Sizes copied to ${dest.name}`);
+  // Copying over sizes someone already has can't be undone: say what changes and ask first
+  const changes = sizeFields.filter(f => src[f] && dest[f] && String(dest[f]).trim() !== String(src[f]).trim());
+  if (changes.length) {
+    showConfirm(`Replace ${dest.name}'s sizes?`, changes.map(f => `${labels[f]} ${dest[f]} → ${src[f]}`).join(' · '), 'Replace', 'var(--steel)', doCopy);
+  } else doCopy();
 }
 
 // ══════════════════════════════════════════════════
@@ -4918,6 +4933,34 @@ function renderDashboard() {
 // ══════════════════════════════════════════════════
 // GROWTH TRACKING
 // ══════════════════════════════════════════════════
+// Growth chart: turn a size into a number that climbs as a kid grows, so 12-18M sits below 2T, Youth M and
+// adult letters chart at all, and kids' shoes don't "drop" from 13C to 1Y. Only the shape matters (no y labels).
+function skGrowthNum(key, v, kidShoes) {
+  const s = String(v == null ? '' : v).trim().toUpperCase().replace(/½/g, '.5');
+  if (!s) return NaN;
+  let m;
+  if (key === 'shoes') {
+    if ((m = s.match(/^(\d+(?:\.\d+)?)\s*(C|Y|K)\b/))) return parseFloat(m[1]) + (m[2] === 'Y' ? 13 : 0);
+    if ((m = s.match(/(\d+(?:\.\d+)?)/))) return parseFloat(m[1]) + (kidShoes ? 13 : 0);
+    return NaN;
+  }
+  if (/^(NB|NEWBORN|PREEMIE)\b/.test(s)) return 0;
+  if ((m = s.match(/^(\d+)\s*-\s*(\d+)\s*M(?:O|OS|ONTHS?)?\b/))) return (parseFloat(m[1]) + parseFloat(m[2])) / 24;
+  if ((m = s.match(/^(\d+)\s*M(?:O|OS|ONTHS?)\b/))) return parseFloat(m[1]) / 12;
+  if ((m = s.match(/^(\d+)\s*T\b/))) return parseFloat(m[1]);
+  if ((m = s.match(/\((\d+(?:\.\d+)?)/))) return parseFloat(m[1]);
+  if ((m = s.match(/^(?:YOUTH|YTH|BOYS|GIRLS|KIDS|Y)\s+(XXS|XS|S|M|L|XL|XXL)\b/))) return { XXS: 4, XS: 5, S: 7, M: 11, L: 15, XL: 19, XXL: 21 }[m[1]];
+  if ((m = s.match(/^(\dXL|\dX|XXXL|XXL|XL|XXS|XS|S|M|L)(?=T\b|\b)/))) {
+    const k = m[1].replace(/^XXXL$/, '3XL').replace(/^XXL$/, '2XL').replace(/^(\d)X$/, '$1XL');
+    return { XXS: 16, XS: 18, S: 20, M: 22, L: 24, XL: 26, '2XL': 28, '3XL': 30, '4XL': 32, '5XL': 34, '6XL': 36 }[k] ?? NaN;
+  }
+  if ((m = s.match(/(\d+(?:\.\d+)?)/))) return parseFloat(m[1]);
+  return NaN;
+}
+function skGrowthVals(key, entries) {
+  const kidShoes = key === 'shoes' && entries.some(e => /^\s*\d+(?:\.\d+)?\s*[CYK]\b/i.test(String(e[key] || '')));
+  return entries.map(e => skGrowthNum(key, e[key], kidShoes));
+}
 function renderGrowth(p) {
   const sec = document.getElementById('pf-growth-sec');
   const wrap = document.getElementById('pf-growth');
@@ -4939,15 +4982,13 @@ function renderGrowth(p) {
   ];
 
   // Only show series that have ≥2 data points
-  const activeSeries = series.filter(s => {
-    const vals = entries.map(e => parseFloat(e[s.key])).filter(v => !isNaN(v));
-    return vals.length >= 2;
-  });
+  series.forEach(s => { s.vals = skGrowthVals(s.key, entries); });
+  const activeSeries = series.filter(s => s.vals.filter(v => !isNaN(v)).length >= 2);
 
   let chartHTML = '';
   if (activeSeries.length) {
     // Unified y scale across all series
-    const allVals = activeSeries.flatMap(s => entries.map(e => parseFloat(e[s.key])).filter(v => !isNaN(v)));
+    const allVals = activeSeries.flatMap(s => s.vals.filter(v => !isNaN(v)));
     const minV = Math.min(...allVals) - 0.5;
     const maxV = Math.max(...allVals) + 0.5;
     const xOf = i => PAD.l + (i / Math.max(entries.length-1, 1)) * (W - PAD.l - PAD.r);
@@ -4965,7 +5006,7 @@ function renderGrowth(p) {
 
     const seriesSVG = activeSeries.map((s,si) => {
       const pts = entries.map((e,i) => {
-        const v = parseFloat(e[s.key]);
+        const v = s.vals[i];
         return { x: xOf(i), y: isNaN(v) ? null : yOf(v) };
       });
       let d = '', first = true;
@@ -5341,29 +5382,30 @@ function updateBellBadge(n) {
 // MY PROFILE (header avatar)
 // ══════════════════════════════════════════════════
 function openMyProfile() {
-  const me = people.find(p => p.isSelf && !p.vault)
-    || people.find(p => !p.vault && (p.rel === 'Other' || p.rel === 'Mom' || p.rel === 'Dad'))
-    || people.find(p => !p.vault);
+  // Only your own profile counts as "me" — never guess (it used to open Grandma's page when you had skipped setup)
+  const me = people.find(p => p.isSelf && !p.vault);
   if (me) {
     currentPersonId = me.id;
     nav('profile');
+  } else if (people.some(p => p.isSelf && p.vault)) {
+    showToast('Your profile is in the Vault');
+    nav('vault');
   } else {
-    // No profile yet — send to first-person setup screen
-    nav('first-person');
+    // No profile of your own yet — go straight to setting it up
+    startFirstPerson('Myself', '🙋');
   }
 }
 
 function updateHdrAvatar() {
   const btn = document.getElementById('hdr-avatar');
   if (!btn) return;
-  const me = people.find(p => p.isSelf && !p.vault)
-    || people.find(p => !p.vault && (p.rel === 'Other' || p.rel === 'Mom' || p.rel === 'Dad'))
-    || people.find(p => !p.vault);
+  const me = people.find(p => p.isSelf && !p.vault);
   if (me) {
     // Show their avatar emoji/letter with their av class color
     btn.innerHTML = `<div class="av ${me.avClass}" style="width:100%;height:100%;border-radius:50%;
       display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:800;">${me.av}</div>`;
     btn.title = me.name;
+    btn.setAttribute('aria-label', 'My profile');
   } else {
     // No profile set up yet — show person + plus indicator
     btn.innerHTML = `<div style="position:relative;display:flex;align-items:center;justify-content:center;">
@@ -5372,6 +5414,7 @@ function updateHdrAvatar() {
         background:var(--steel);color:#fff;font-size:9px;font-weight:800;line-height:12px;text-align:center;">+</span>
     </div>`;
     btn.title = 'Set up your profile';
+    btn.setAttribute('aria-label', 'Set up your profile');
   }
 }
 
@@ -5499,6 +5542,9 @@ async function _doImport(data) {
       p.photos = keep;
     }
     skNormalizePerson(p, people.length);
+    // Only one "me": someone else's backup (their own profile is marked as theirs) must not add a second "you"
+    // — that person was hidden from Home and took over the greeting
+    if (p.isSelf && people.some(x => x.isSelf)) p.isSelf = false;
     const {photoData, ...rest} = p;
     people.push(rest);
   }
@@ -5954,7 +6000,7 @@ function loadData() {
     const raw = localStorage.getItem(SK_KEY);
     if (!raw) return false;
     const d = JSON.parse(raw);
-    if (Array.isArray(d.people)) { d.people = d.people.filter(p => p && typeof p === 'object'); d.people.forEach((p, i) => { skMigrateInlinePhotos(p); skNormalizePerson(p, i); }); people = skCleanDeep(d.people); }
+    if (Array.isArray(d.people)) { d.people = d.people.filter(p => p && typeof p === 'object'); d.people.forEach((p, i) => { skMigrateInlinePhotos(p); skNormalizePerson(p, i); }); let _me = false; d.people.forEach(p => { if (p.isSelf) { if (_me) p.isSelf = false; _me = true; } }); people = skCleanDeep(d.people); }
     if (Array.isArray(d.groups)) groups = skCleanDeep(d.groups.filter(g => g && typeof g === 'object').map(skNormalizeGroup));
     if (d.theme)            applyTheme(d.theme);
     if (d.reminderSettings) Object.assign(reminderSettings, d.reminderSettings);
