@@ -32,6 +32,28 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      # Fails in seconds, before the long build, and says what is wrong.
+      # Prints sizes and yes/no answers only, never the key or passwords.
+      - name: Check the upload key
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          [ -n "$KS_B64" ] || { echo "No upload key yet, skipping."; exit 0; }
+          clean=$(printf %s "$KS_B64" | tr -d '[:space:]')
+          odd=$(printf %s "$clean" | LC_ALL=C tr -d 'A-Za-z0-9+/=' | wc -c)
+          echo "Key text: ${#clean} characters, $odd that do not belong, $(( ${#clean} % 4 )) left over"
+          if ! printf %s "$clean" | base64 -d > "$RUNNER_TEMP/k.jks" 2>/dev/null; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 is not the full key text"; exit 1; fi
+          keytool -list -keystore "$RUNNER_TEMP/k.jks" -storepass "$KS_PASS" >/dev/null 2>&1 \
+            || { echo "::error::The key text is fine, but ANDROID_KEYSTORE_PASSWORD does not open it"; rm -f "$RUNNER_TEMP/k.jks"; exit 1; }
+          keytool -list -keystore "$RUNNER_TEMP/k.jks" -storepass "$KS_PASS" -alias "$KEY_ALIAS" >/dev/null 2>&1 \
+            || { echo "::error::ANDROID_KEY_ALIAS is not in the key"; rm -f "$RUNNER_TEMP/k.jks"; exit 1; }
+          rm -f "$RUNNER_TEMP/k.jks"
+          echo "Upload key opens."
+
       - name: Install dependencies
         run: npm install
 
@@ -88,7 +110,7 @@ jobs:
             echo "No upload key secrets yet: the .aab is unsigned (fine for now; Play needs it signed)."
             exit 0
           fi
-          echo "$KS_B64" | base64 -d > upload.jks
+          printf %s "$KS_B64" | tr -d '[:space:]' | base64 -d > upload.jks
           jarsigner -sigalg SHA256withRSA -digestalg SHA-256 \
             -keystore upload.jks -storepass "$KS_PASS" -keypass "$KEY_PASS" \
             "$AAB" "$KEY_ALIAS"
